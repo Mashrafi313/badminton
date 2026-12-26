@@ -32,6 +32,7 @@ abstract final class MatchSync {
     a.swing?.index,
     _round(a.sinceHit.clamp(0, 10)),
     a.lastHitOverhead,
+    _round(a.stamina),
   ];
 
   static Side _swap(int index) => Side.values[index].opponent;
@@ -92,6 +93,8 @@ abstract final class MatchSync {
       ..energy = at(4)
       ..sinceHit = at(6)
       ..lastHitOverhead = data[7] as bool;
+    // Older versions stop here.
+    if (data.length > 8) a.stamina = at(8);
     final swing = data[5] as int?;
     if (swing == null) {
       a.swing = null;
@@ -123,6 +126,7 @@ abstract final class MatchSync {
       event.isServe,
       event.isSmash,
       event.isSuper,
+      event.stroke?.index,
     ],
   };
 
@@ -148,6 +152,10 @@ abstract final class MatchSync {
         isServe: d[7] as bool,
         isSmash: d[8] as bool,
         isSuper: d[9] as bool,
+        stroke: switch (d.elementAtOrNull(10)) {
+          final int i => Stroke.values.elementAtOrNull(i),
+          _ => null,
+        },
       ),
       _ => const MatchOverEvent(),
     };

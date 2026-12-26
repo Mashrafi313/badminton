@@ -6,8 +6,8 @@ import 'court.dart';
 class Shuttle {
   Shuttle({this.x = 0, this.y = 1, this.vx = 0, this.vy = 0});
 
-  static const double gravity = 8.2;
-  static const double drag = 0.15;
+  static const double gravity = 9.8;
+  static const double drag = 0.2;
   static const double groundY = 0.06;
 
   double x;

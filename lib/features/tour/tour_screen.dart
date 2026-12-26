@@ -5,6 +5,7 @@ import '../../app/app_scope.dart';
 import '../../app/palette.dart';
 import '../../app/widgets.dart';
 import '../../core/catalog.dart';
+import '../../core/character.dart';
 import '../home/athlete_preview.dart';
 import '../match/ui/match_screen.dart';
 import '../match/ui/setups.dart';
@@ -60,6 +61,7 @@ class _TourScreenState extends State<TourScreen> {
           child: _OpponentCard(
             number: i + 1,
             opponent: opponents[i],
+            character: progress.current(opponents[i].character),
             stars: progress.starsFor(i),
             onPlay: progress.isUnlocked(i)
                 ? () =>
@@ -77,12 +79,14 @@ class _OpponentCard extends StatelessWidget {
   const _OpponentCard({
     required this.number,
     required this.opponent,
+    required this.character,
     required this.stars,
     required this.onPlay,
   });
 
   final int number;
   final Opponent opponent;
+  final Character character;
   final int stars;
   final VoidCallback? onPlay;
 
@@ -97,14 +101,14 @@ class _OpponentCard extends StatelessWidget {
       children: [
         Expanded(
           child: AthletePreview(
-            look: opponent.character.look,
+            look: character.look,
             facingLeft: true,
             animated: onPlay != null,
           ),
         ),
         SizedBox(height: 6.h),
         Text(
-          '$number. ${opponent.name}',
+          '$number. ${character.name}',
           style: TextStyle(fontSize: 18.sp, fontWeight: FontWeight.w900),
         ),
         Text(

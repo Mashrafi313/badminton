@@ -7,8 +7,8 @@ abstract final class Court {
   static const double homeX = 3.0;
   static const double serveX = 2.4;
 
-  /// Shots peak below this, so the shuttle never leaves the screen.
-  static const double ceiling = 4.3;
+  /// Shots peak below this. The camera pulls back to show the highest ones.
+  static const double ceiling = 5.2;
 }
 
 enum Side {
@@ -24,4 +24,38 @@ enum Side {
   double get facing => -sign;
 }
 
+/// The four buttons.
 enum ShotType { clear, drop, smash, trick }
+
+/// What a button turns into, depending on where the shuttle is met.
+enum Stroke {
+  clear('Clear'),
+  lift('Lift'),
+  drop('Drop'),
+  netShot('Net shot'),
+  block('Block'),
+  drive('Drive'),
+  smash('Smash'),
+  trick('Trick');
+
+  const Stroke(this.label);
+  final String label;
+
+  static const double smashHeight = Court.netHeight + 0.45;
+  static const double _netZone = 2;
+  static const double _fastShuttle = 11;
+
+  /// [depth] is the distance to the net and [incoming] the shuttle's speed.
+  static Stroke of(
+    ShotType shot, {
+    required double depth,
+    required double height,
+    double incoming = 0,
+  }) => switch (shot) {
+    ShotType.clear => height < 1.5 ? lift : clear,
+    ShotType.drop when incoming > _fastShuttle && height < smashHeight => block,
+    ShotType.drop => depth < _netZone ? netShot : drop,
+    ShotType.smash => height >= smashHeight ? smash : drive,
+    ShotType.trick => trick,
+  };
+}

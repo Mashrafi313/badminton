@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/character.dart';
 import '../match/game/athlete_painter.dart';
+import '../match/game/athlete_pose.dart';
 
 /// A gently breathing character for menus and the shop.
 class AthletePreview extends StatefulWidget {
@@ -59,11 +60,11 @@ class _PreviewPainter extends CustomPainter {
   final Animation<double> breath;
   final bool facingLeft;
   final AthletePainter _athlete;
-  final AthletePose _pose = AthletePose()..armAngle = 18;
+  final AthletePose _pose = AthletePose();
 
   @override
   void paint(Canvas canvas, Size size) {
-    final scale = (size.height / 2.35).clamp(0.0, size.width / 1.7);
+    final scale = (size.height / 2.15).clamp(0.0, size.width / 1.7);
     canvas.translate(
       size.width / 2 - (facingLeft ? -0.25 : 0.25) * scale,
       size.height - scale * 0.1,
@@ -75,7 +76,7 @@ class _PreviewPainter extends CustomPainter {
     canvas.scale(facingLeft ? -scale : scale, -scale);
     _athlete.paint(
       canvas,
-      _pose..breath = breath.value * _AthletePreviewState._loop,
+      _pose..breathe(breath.value * _AthletePreviewState._loop),
     );
   }
 

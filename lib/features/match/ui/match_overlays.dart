@@ -167,13 +167,15 @@ class TutorialOverlay extends StatelessWidget {
           Icons.open_with_rounded,
           Palette.text,
           'Left oval: run and jump',
-          'Slide left or right to run. Push up or tap the top to jump.',
+          'Slide left or right to run. Push up or tap the top to jump. '
+              'The blue bar shows how fresh you are.',
         ),
         _Tip(
           Icons.pie_chart_rounded,
           Palette.sky,
           'Right wheel: your shots',
-          'Tap a part or slide to it. Clear goes far, Drop falls near the net.',
+          'Tap a part or slide to it. Clear goes far, Drop falls short. '
+              'Close to the net, Drop is a net shot.',
         ),
       ),
       const _TipRow(

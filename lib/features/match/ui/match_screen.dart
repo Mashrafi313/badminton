@@ -111,6 +111,7 @@ class _MatchScreenState extends State<MatchScreen> {
 
   void _showPaused() {
     _game!.paused = true;
+    AppScope.audioOf(context).setCrowd(0);
     setState(() => _overlay = _Overlay.paused);
   }
 
@@ -121,6 +122,7 @@ class _MatchScreenState extends State<MatchScreen> {
     if (peer.stage != PeerStage.connected) {
       if (_overlay == _Overlay.lost) return;
       _game!.paused = true;
+      AppScope.audioOf(context).setCrowd(0);
       setState(() => _overlay = _Overlay.lost);
     } else if (!identical(peer.rules, _rules)) {
       _rules = peer.rules;

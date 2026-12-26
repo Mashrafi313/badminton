@@ -28,6 +28,7 @@ class HitEvent extends MatchEvent {
     required this.isServe,
     required this.isSmash,
     required this.isSuper,
+    this.stroke,
   });
 
   final Side side;
@@ -39,6 +40,9 @@ class HitEvent extends MatchEvent {
   final bool isServe;
   final bool isSmash;
   final bool isSuper;
+
+  /// Null when the other phone has a version that doesn't tell.
+  final Stroke? stroke;
 
   bool get isPerfect => !isServe && quality >= 0.85;
 }

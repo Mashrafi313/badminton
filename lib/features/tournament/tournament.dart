@@ -274,7 +274,11 @@ class Tournament {
     ],
   });
 
-  static Tournament? tryDecode(String? source) {
+  /// [latest] can give a character the looks it was edited to since.
+  static Tournament? tryDecode(
+    String? source, {
+    Character Function(Character character)? latest,
+  }) {
     if (source == null) return null;
     try {
       final json = jsonDecode(source) as Map<String, dynamic>;
@@ -283,10 +287,7 @@ class Tournament {
       return Tournament._(
         entrants: [
           for (final e in json['entrants'] as List<dynamic>)
-            Entrant(
-              Character.tryDecode((e as Map)['who'] as String)!,
-              isPerson: e['person'] as bool,
-            ),
+            _entrant(e as Map<String, dynamic>, latest),
         ],
         difficulty: Difficulty.values.byName(json['difficulty'] as String),
         matchPoints: json['matchPoints'] as int,
@@ -304,5 +305,16 @@ class Tournament {
     } on Object {
       return null;
     }
+  }
+
+  static Entrant _entrant(
+    Map<String, dynamic> json,
+    Character Function(Character character)? latest,
+  ) {
+    final saved = Character.tryDecode(json['who'] as String)!;
+    return Entrant(
+      latest?.call(saved) ?? saved,
+      isPerson: json['person'] as bool,
+    );
   }
 }

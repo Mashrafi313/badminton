@@ -31,20 +31,27 @@ class Progress extends ChangeNotifier {
     orElse: () => outfits.first,
   );
 
-  List<Character> get customCharacters => [
-    for (final saved in _prefs.getStringList('customCharacters') ?? const [])
-      ?Character.tryDecode(saved),
-  ];
+  List<Character> get customCharacters => _saved('customCharacters');
 
   List<Character> get allCharacters => [
     ...customCharacters,
-    for (final opponent in opponents) opponent.character,
+    for (final opponent in opponents) current(opponent.character),
   ];
+
+  /// The same character with the player's latest changes.
+  Character current(Character character) =>
+      _saved(_listFor(character))
+          .where((c) => c.id == character.id)
+          .firstOrNull ??
+      character;
+
+  bool isEdited(Character character) =>
+      _saved('editedCharacters').any((c) => c.id == character.id);
 
   /// Who the player has chosen to be.
   Character get character {
     final id = _prefs.getString('character');
-    return allCharacters.where((c) => c.id == id).firstOrNull ?? guest;
+    return allCharacters.where((c) => c.id == id).firstOrNull ?? current(guest);
   }
 
   /// The chosen character wearing what was equipped in the shop.
@@ -61,26 +68,43 @@ class Progress extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Adds a created character, or replaces the one with the same id.
-  void saveCustom(Character character) {
-    final all = customCharacters;
+  /// Adds a character, or replaces the one with the same id.
+  void saveCharacter(Character character) {
+    // A shop outfit would hide newly chosen kit colours.
+    final old = current(character).look;
+    final isMe = character.id == this.character.id;
+    if (isMe &&
+        (old.shirt != character.look.shirt ||
+            old.shorts != character.look.shorts)) {
+      _prefs.setString('outfit', outfits.first.id);
+    }
+
+    final all = _saved(_listFor(character));
     final index = all.indexWhere((c) => c.id == character.id);
     if (index < 0) {
       all.insert(0, character);
     } else {
       all[index] = character;
     }
-    _storeCustom(all);
+    _store(_listFor(character), all);
   }
 
-  void deleteCustom(Character character) => _storeCustom(
-    customCharacters.where((c) => c.id != character.id).toList(),
-  );
+  /// Deletes a created character, or gives a built-in one its first look back.
+  void removeCharacter(Character character) {
+    final list = _listFor(character);
+    _store(list, _saved(list).where((c) => c.id != character.id).toList());
+  }
 
-  void _storeCustom(List<Character> characters) {
-    _prefs.setStringList('customCharacters', [
-      for (final c in characters) c.encode(),
-    ]);
+  static String _listFor(Character character) =>
+      character.isCustom ? 'customCharacters' : 'editedCharacters';
+
+  List<Character> _saved(String list) => [
+    for (final saved in _prefs.getStringList(list) ?? const <String>[])
+      ?Character.tryDecode(saved),
+  ];
+
+  void _store(String list, List<Character> characters) {
+    _prefs.setStringList(list, [for (final c in characters) c.encode()]);
     notifyListeners();
   }
 

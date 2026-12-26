@@ -2,17 +2,21 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flame/components.dart';
-import 'package:flutter/animation.dart';
 import 'package:flutter/painting.dart';
 
 import '../../../core/catalog.dart';
 import '../../../core/character.dart';
-import '../domain/athlete.dart';
+import '../../../core/game_audio.dart';
 import '../domain/court.dart';
 import '../domain/match_engine.dart';
 import 'arena_painter.dart';
+import 'athlete_animator.dart';
 import 'athlete_painter.dart';
+import 'athlete_pose.dart';
 import 'court_view.dart';
+import 'match_camera.dart';
+import 'replay.dart';
+import 'soft_shadow.dart';
 
 typedef ViewGetter = CourtView Function();
 
@@ -38,8 +42,19 @@ class ArenaComponent extends Component {
     canvas.drawImageRect(
       image,
       Offset.zero & Size(image.width.toDouble(), image.height.toDouble()),
-      (Offset.zero & view.size).inflate(_bleed),
+      _margin(view).inflateRect(Offset.zero & view.size),
       _paint,
+    );
+  }
+
+  /// Room for the camera to pull back, plus a border for its shaking.
+  static EdgeInsets _margin(CourtView view) {
+    final side = MatchCamera.overscan(view.size.width / 2) + _bleed;
+    return EdgeInsets.fromLTRB(
+      side,
+      MatchCamera.overscan(view.groundY) + _bleed,
+      side,
+      MatchCamera.overscan(view.size.height - view.groundY) + _bleed,
     );
   }
 
@@ -50,15 +65,16 @@ class ArenaComponent extends Component {
       2.0,
       ui.PlatformDispatcher.instance.views.first.devicePixelRatio,
     );
+    final margin = _margin(view);
     final recorder = ui.PictureRecorder();
     final canvas = Canvas(recorder)
       ..scale(ratio)
-      ..translate(_bleed, _bleed);
-    paintArena(canvas, view, arena);
+      ..translate(margin.left, margin.top);
+    paintArena(canvas, view, arena, margin: margin);
     final picture = recorder.endRecording();
     _image = picture.toImageSync(
-      ((view.size.width + _bleed * 2) * ratio).ceil(),
-      ((view.size.height + _bleed * 2) * ratio).ceil(),
+      ((view.size.width + margin.horizontal) * ratio).ceil(),
+      ((view.size.height + margin.vertical) * ratio).ceil(),
     );
     picture.dispose();
   }
@@ -139,86 +155,76 @@ class NetComponent extends Component {
 }
 
 class PlayerComponent extends Component {
-  PlayerComponent(this._view, this._engine, this.side, AthleteLook look)
-    : _painter = AthletePainter(look),
-      super(priority: 5);
+  PlayerComponent(
+    this._view,
+    this._engine,
+    this.side,
+    AthleteLook look, {
+    required this.isFloorShiny,
+    required this.onSound,
+  }) : _painter = AthletePainter(look),
+       _animator = AthleteAnimator(_engine, side),
+       super(priority: 5);
 
   final ViewGetter _view;
   final MatchEngine _engine;
   final Side side;
+  final bool isFloorShiny;
+  final void Function(Sfx sound, double volume) onSound;
   final AthletePainter _painter;
-  final AthletePose _pose = AthletePose();
-  final Paint _shadow = Paint()..color = const Color(0x47000000);
+  final AthleteAnimator _animator;
+  final SoftShadow _shadow = SoftShadow(0.42);
+  final Paint _reflection = Paint()..color = const Color(0x26000000);
   final Paint _aura = Paint()..style = PaintingStyle.stroke;
   double _time = 0;
   double _spin = 1;
 
+  /// A moment to show instead of the live match.
+  PlayerFrame? replay;
+
   /// Turns once on the spot after a trick shot.
   void spin() => _spin = 0;
 
-  Athlete get _me => _engine.athlete(side);
+  /// Swings the racket through the point where it met the shuttle.
+  void strike(double x, double y) => _animator.strike(x, y);
 
   @override
   void update(double dt) {
     _time += dt;
+    if (replay != null) return;
     _spin = math.min(1, _spin + dt / 0.42);
-    final me = _me;
-    final ease = 1 - math.exp(-dt * 12);
-    final run = (me.vx * side.facing / Athlete.runSpeed).clamp(-1.0, 1.0);
-    _pose
-      ..breath = _time
-      ..run += (run - _pose.run) * ease
-      ..runPhase += me.vx.abs() * dt * 3.1
-      ..airborne = me.airborne;
-
-    final over =
-        _engine.phase == MatchPhase.pointOver ||
-        _engine.phase == MatchPhase.finished;
-    final won = _engine.lastPointWinner == side;
-    _pose.cheer += ((over && won ? 1 : 0) - _pose.cheer) * ease;
-    _pose.sad += ((over && !won ? 1 : 0) - _pose.sad) * ease;
-    _updateArm(me, dt);
+    _animator.update(dt);
+    if (_animator.hasStepped) onSound(Sfx.step, 0.3);
+    // Only a polished floor squeaks.
+    if (_animator.hasSqueaked && isFloorShiny) onSound(Sfx.squeak, 0.4);
   }
 
-  void _updateArm(Athlete me, double dt) {
-    const followThrough = 0.2;
-    if (me.sinceHit < followThrough) {
-      final t = Curves.easeOut.transform(me.sinceHit / followThrough);
-      _pose.armAngle = me.lastHitOverhead ? 105 - 135 * t : -75 + 150 * t;
-      return;
-    }
-    final serving =
-        _engine.phase == MatchPhase.serving && _engine.server == side;
-    final double target;
-    if (me.swing != null) {
-      final overhead = _engine.shuttle.y - me.height > 1.55;
-      target = overhead ? 142 : -105;
-    } else {
-      target = serving ? -55 : 38;
-    }
-    final rate = me.swing != null ? 30 : 11;
-    _pose.armAngle += (target - _pose.armAngle) * (1 - math.exp(-dt * rate));
+  PlayerFrame get frame {
+    final me = _engine.athlete(side);
+    final pose = _animator.pose;
+    final hop = pose.cheer * math.sin(_time * 11).abs() * 0.22;
+    final turn = math.cos(_spin * math.pi * 2);
+    return PlayerFrame(
+      x: me.x,
+      height: me.height + hop,
+      turn: turn.abs() < 0.12 ? 0.12 : turn,
+      isCharged: me.energy >= 1,
+      pose: pose,
+    );
   }
 
   @override
   void render(Canvas canvas) {
     final view = _view();
     final s = view.scale;
-    final me = _me;
-    final lift = 1 - me.height * 0.35;
-    canvas.drawOval(
-      Rect.fromCenter(
-        center: view.at(me.x, -0.02),
-        width: s * 0.95 * lift,
-        height: s * 0.2 * lift,
-      ),
-      _shadow,
-    );
-    if (me.energy >= 1) {
+    final frame = replay ?? this.frame;
+    if (isFloorShiny) _reflect(canvas, view, frame);
+    _shade(canvas, view, frame);
+    if (frame.isCharged) {
       final pulse = 0.5 + 0.5 * math.sin(_time * 7);
       canvas.drawOval(
         Rect.fromCenter(
-          center: view.at(me.x, -0.02),
+          center: view.at(frame.x, -0.02),
           width: s * (1.1 + pulse * 0.25),
           height: s * (0.26 + pulse * 0.06),
         ),
@@ -227,15 +233,81 @@ class PlayerComponent extends Component {
           ..color = Color.fromRGBO(255, 176, 46, 0.55 + pulse * 0.45),
       );
     }
-    final hop = _pose.cheer * (math.sin(_time * 11)).abs() * 0.22;
-    final feet = view.at(me.x, me.height + hop);
-    canvas.save();
-    canvas.translate(feet.dx, feet.dy);
-    var turn = math.cos(_spin * math.pi * 2);
-    if (turn.abs() < 0.12) turn = 0.12;
-    canvas.scale(s * side.facing * turn, -s);
-    _painter.paint(canvas, _pose);
+    final feet = view.at(frame.x, frame.height);
+    canvas
+      ..save()
+      ..translate(feet.dx, feet.dy)
+      ..scale(s * side.facing * frame.turn, -s);
+    _painter.paint(canvas, frame.pose);
     canvas.restore();
+  }
+
+  /// A wide shadow under the body and a small dark one under each foot.
+  void _shade(Canvas canvas, CourtView view, PlayerFrame frame) {
+    final s = view.scale;
+    final pose = frame.pose;
+    final lift = (1 - frame.height * 0.35).clamp(0.4, 1.0);
+    _shadow.paint(
+      canvas,
+      view.at(frame.x + pose.pelvis.dx * side.facing, -0.03),
+      s * 1.5 * lift,
+      s * 0.3 * lift,
+    );
+    for (final foot in [pose.nearFoot, pose.farFoot]) {
+      final gap = foot.ankle.dy - AthletePose.ankleHeight + frame.height;
+      final near = (1 - gap * 3).clamp(0.0, 1.0);
+      if (near == 0) continue;
+      _shadow.paint(
+        canvas,
+        view.at(frame.x + (foot.ankle.dx + 0.05) * side.facing, -0.01),
+        s * 0.46 * near,
+        s * 0.12 * near,
+      );
+    }
+  }
+
+  void _reflect(Canvas canvas, CourtView view, PlayerFrame frame) {
+    final s = view.scale;
+    final feet = view.at(frame.x, 0);
+    canvas
+      ..saveLayer(
+        Rect.fromLTRB(
+          feet.dx - s * 1.8,
+          feet.dy - s * 0.1,
+          feet.dx + s * 1.8,
+          feet.dy + s * 1.7,
+        ),
+        _reflection,
+      )
+      ..translate(feet.dx, feet.dy)
+      ..scale(s * side.facing * frame.turn, s * 0.55)
+      ..translate(0, frame.height);
+    _painter.paint(canvas, frame.pose);
+    canvas.restore();
+  }
+}
+
+/// Darkens the corners of the screen, like a camera lens.
+class VignetteComponent extends Component {
+  VignetteComponent(this._view) : super(priority: 20);
+
+  final ViewGetter _view;
+  final Paint _paint = Paint();
+  CourtView? _prepared;
+
+  @override
+  void render(Canvas canvas) {
+    final view = _view();
+    final screen = Offset.zero & view.size;
+    if (!identical(view, _prepared)) {
+      _prepared = view;
+      _paint.shader = const RadialGradient(
+        radius: 1.15,
+        colors: [Color(0x00000000), Color(0x00000000), Color(0x73000000)],
+        stops: [0, 0.6, 1],
+      ).createShader(screen);
+    }
+    canvas.drawRect(screen, _paint);
   }
 }
 
@@ -285,18 +357,26 @@ class ShuttleComponent extends Component {
 
   static const int _trailLength = 16;
 
+  /// Larger than life, so that it can be followed on a phone.
+  static const double _size = 0.9;
+
   final ViewGetter _view;
   final MatchEngine _engine;
   final List<Offset> _trail = [];
-  final Paint _shadow = Paint()..color = const Color(0x40000000);
+  final SoftShadow _shadow = SoftShadow(0.4);
   final Paint _line = Paint()..strokeCap = StrokeCap.round;
   final Paint _fill = Paint();
   final Paint _edge = Paint()
     ..style = PaintingStyle.stroke
-    ..strokeWidth = 0.05
+    ..strokeWidth = 0.04
     ..strokeJoin = StrokeJoin.round
     ..color = const Color(0xB3102038);
   double _angle = -math.pi / 2;
+  double _turning = 0;
+  double _roll = 0;
+
+  /// A moment to show instead of the live match.
+  ShuttleFrame? replay;
 
   /// 0 is a normal shot, 1 a smash and 2 a super smash.
   int heat = 0;
@@ -319,103 +399,138 @@ class ShuttleComponent extends Component {
 
   @override
   void update(double dt) {
+    if (replay != null) return;
     final s = _engine.shuttle;
     if (_engine.phase == MatchPhase.rally) {
       _trail.add(Offset(s.x, s.y));
       if (_trail.length > _trailLength) _trail.removeAt(0);
-      final target = math.atan2(s.vy, s.vx);
-      var turn = target - _angle;
-      turn = math.atan2(math.sin(turn), math.cos(turn));
-      _angle += turn * (1 - math.exp(-dt * 26));
+      _roll += dt * 14;
+      _tumble(math.atan2(s.vy, s.vx), dt);
     } else {
       if (_trail.isNotEmpty) _trail.removeAt(0);
-      if (_engine.phase == MatchPhase.serving) _angle = -math.pi / 2;
+      if (_engine.phase == MatchPhase.serving) {
+        _angle = -math.pi / 2;
+        _turning = 0;
+      }
     }
+  }
+
+  /// The cork always wants to lead. After a hit the shuttle flips over, swings
+  /// past and settles, as the feathers drag behind.
+  void _tumble(double heading, double dt) {
+    const steps = 4;
+    final step = math.min(dt, 1 / 20) / steps;
+    for (var i = 0; i < steps; i++) {
+      final gap = heading - _angle;
+      final turn = math.atan2(math.sin(gap), math.cos(gap));
+      _turning += (turn * 1100 - _turning * 24) * step;
+      _angle += _turning * step;
+    }
+  }
+
+  ShuttleFrame get frame {
+    final s = _engine.shuttle;
+    return ShuttleFrame(
+      position: Offset(s.x, s.y),
+      speed: _engine.phase == MatchPhase.rally ? s.speed : 0,
+      angle: _angle,
+      roll: _roll,
+      heat: heat,
+      isTrick: isTrick,
+      trail: _trail,
+    );
   }
 
   @override
   void render(Canvas canvas) {
     final view = _view();
     final scale = view.scale;
-    final s = _engine.shuttle;
-    final color = isTrick ? _trickColor : _heatColors[heat];
+    final frame = replay ?? this.frame;
+    final color = frame.isTrick ? _trickColor : _heatColors[frame.heat];
+    _paintTrail(canvas, view, frame, color);
 
-    for (var i = 1; i < _trail.length; i++) {
-      final t = i / _trail.length;
-      canvas.drawLine(
-        view.at(_trail[i - 1].dx, _trail[i - 1].dy),
-        view.at(_trail[i].dx, _trail[i].dy),
-        _line
-          ..strokeWidth = scale * (0.08 + heat * 0.07) * t * 1.6
-          ..color = color.withValues(
-            alpha: t * (isTrick ? 0.8 : 0.5 + heat * 0.2),
-          ),
-      );
-    }
-    final near = (1 - s.y / 7).clamp(0.3, 1.0);
-    canvas.drawOval(
-      Rect.fromCenter(
-        center: view.at(s.x, 0),
-        width: scale * 0.34 * near,
-        height: scale * 0.09 * near,
-      ),
-      _shadow,
+    final height = frame.position.dy;
+    final near = (1 - height / 7).clamp(0.3, 1.0);
+    _shadow.paint(
+      canvas,
+      view.at(frame.position.dx, 0),
+      scale * 0.5 * near,
+      scale * 0.13 * near,
     );
 
-    final at = view.at(s.x, s.y);
-    if (at.dy < 0) {
-      _offscreenArrow(canvas, at.dx, scale);
-      return;
-    }
-    canvas.save();
-    canvas.translate(at.dx, at.dy);
-    if (heat > 0) {
+    final at = view.at(frame.position.dx, height);
+    canvas
+      ..save()
+      ..translate(at.dx, at.dy);
+    if (frame.heat > 0) {
       canvas.drawCircle(
         Offset.zero,
-        scale * (0.2 + heat * 0.08),
-        _fill..color = color.withValues(alpha: 0.35),
+        scale * (0.12 + frame.heat * 0.06),
+        _fill..color = color.withValues(alpha: 0.3),
       );
     }
-    canvas.scale(scale * 1.55, -scale * 1.55);
-    canvas.rotate(_angle);
-    // A dark edge keeps it visible against any sky.
-    canvas.drawPath(_feathers, _edge);
-    canvas.drawCircle(const Offset(0.02, 0), 0.075, _edge);
-    canvas.drawPath(_feathers, _fill..color = const Color(0xFFFFFFFF));
-    _line
-      ..strokeWidth = 0.014
-      ..color = const Color(0xFF9FB2C6);
-    for (final y in const [-0.08, 0.0, 0.08]) {
-      canvas.drawLine(Offset(-0.03, y * 0.4), Offset(-0.27, y), _line);
-    }
-    canvas.drawLine(
-      const Offset(-0.15, -0.09),
-      const Offset(-0.15, 0.09),
-      _line,
-    );
-    canvas.drawCircle(
-      const Offset(0.02, 0),
-      0.075,
-      _fill..color = const Color(0xFFE94F4F),
-    );
-    canvas.drawRect(
-      const Rect.fromLTRB(-0.045, -0.072, 0, 0.072),
-      _fill..color = const Color(0xFFFFF4DE),
-    );
+    canvas
+      ..scale(scale * _size, -scale * _size)
+      ..rotate(frame.angle);
+    _blur(canvas, frame.speed);
+    _paintShuttle(canvas, frame.roll);
     canvas.restore();
   }
 
-  void _offscreenArrow(Canvas canvas, double x, double scale) {
-    // Just below the scoreboard.
-    const top = 72.0;
-    final size = scale * 0.2;
-    canvas.drawPath(
-      Path()
-        ..moveTo(x, top)
-        ..lineTo(x - size, top + size * 1.4)
-        ..lineTo(x + size, top + size * 1.4)
-        ..close(),
-      _fill..color = const Color(0xFFFFE04A),
-    );
+  void _paintTrail(
+    Canvas canvas,
+    CourtView view,
+    ShuttleFrame frame,
+    Color color,
+  ) {
+    final trail = frame.trail;
+    for (var i = 1; i < trail.length; i++) {
+      final t = i / trail.length;
+      canvas.drawLine(
+        view.at(trail[i - 1].dx, trail[i - 1].dy),
+        view.at(trail[i].dx, trail[i].dy),
+        _line
+          ..strokeWidth = view.scale * (0.07 + frame.heat * 0.05) * t * 1.5
+          ..color = color.withValues(
+            alpha: t * (frame.isTrick ? 0.7 : 0.4 + frame.heat * 0.2),
+          ),
+      );
+    }
+  }
+
+  /// Faint copies behind a fast shuttle, as a camera would catch it.
+  void _blur(Canvas canvas, double speed) {
+    if (speed < 12) return;
+    _fill.color = const Color(0x2EFFFFFF);
+    for (var i = 3; i > 0; i--) {
+      canvas.drawPath(_feathers.shift(Offset(-i * speed * 0.0065, 0)), _fill);
+    }
+  }
+
+  void _paintShuttle(Canvas canvas, double roll) {
+    // A dark edge keeps it visible against any sky.
+    canvas
+      ..drawPath(_feathers, _edge)
+      ..drawCircle(const Offset(0.02, 0), 0.075, _edge)
+      ..drawPath(_feathers, _fill..color = const Color(0xFFFFFFFF));
+    // The quills go round as the shuttle spins.
+    _line
+      ..strokeWidth = 0.014
+      ..color = const Color(0xFF9FB2C6);
+    for (var i = 0; i < 4; i++) {
+      final y = math.cos((roll + i * math.pi / 4) % math.pi) * 0.13;
+      canvas.drawLine(Offset(-0.03, y * 0.4), Offset(-0.27, y), _line);
+    }
+    canvas
+      ..drawLine(const Offset(-0.15, -0.09), const Offset(-0.15, 0.09), _line)
+      ..drawCircle(
+        const Offset(0.02, 0),
+        0.075,
+        _fill..color = const Color(0xFFE94F4F),
+      )
+      ..drawRect(
+        const Rect.fromLTRB(-0.045, -0.072, 0, 0.072),
+        _fill..color = const Color(0xFFFFF4DE),
+      );
   }
 }

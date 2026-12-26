@@ -16,7 +16,9 @@ A fast side-view badminton game built with Flutter and Flame. It needs Flutter 3
 
 Matches have spoken English commentary with captions. It can be turned off in Settings.
 
-Play as any of the twelve characters, or create your own with a name, gender, hair, skin and kit.
+Play as any of the twelve characters, or create your own with a name, gender, hair, skin and kit. The pencil edits any character, and built-in ones can be reset.
+
+The four shot buttons depend on where the shuttle is met: Clear becomes a lift from low down, Drop becomes a net shot near the net or a block against a smash, and Smash becomes a drive when the shuttle is too low. Long rallies tire players out (the blue bar). Great points are replayed in slow motion, except between two phones.
 
 ## Keyboard
 
@@ -29,7 +31,7 @@ Play as any of the twelve characters, or create your own with a name, gender, ha
 ## Code
 
 - `lib/features/match/domain`: rules, physics, shots and AI in plain Dart
-- `lib/features/match/game`: Flame rendering and effects
+- `lib/features/match/game`: Flame rendering, camera, replays and effects. `athlete_animator.dart` decides how a player moves and `athlete_painter.dart` draws them
 - `lib/features/match/ui`: touch controls, score display and overlays
 - `lib/features/bluetooth`: finding the other phone and keeping both in step. The host's phone runs the match; the guest's follows it
 - `lib/features/tournament`: the draw, group tables, knockout rounds, trophies and setup
@@ -39,7 +41,8 @@ Play as any of the twelve characters, or create your own with a name, gender, ha
 - `lib/core`: saved progress, sound, and the lists of opponents and shop items
 - `lib/core/updates.dart`: finds and installs new versions from the releases of github.com/Mashrafi313/badminton
 - `tool/make_release.py`: builds the two files to upload for a release (see below)
-- `tool/make_sounds.py`: generates every sound effect (needs numpy)
+- `tool/cut_recordings.py`: cuts the match sounds from public domain (CC0) recordings, with credits (needs numpy and ffmpeg)
+- `tool/make_sounds.py`: generates the menu and score sounds (needs numpy)
 - `tool/make_commentary.py`: records the lines in `lib/core/commentary.dart` with the Kokoro voice model (setup is explained in the file)
 - `tool/make_icons.py`: draws the logo and every app icon (needs Pillow)
 

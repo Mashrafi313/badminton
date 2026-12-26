@@ -21,6 +21,9 @@ class CourtView {
   final double scale;
   final double groundY;
 
+  /// Metres between the floor and the scoreboard.
+  double get roomAbove => (groundY - size.height * _scoreboard) / scale;
+
   Offset at(double x, double y) =>
       Offset(size.width / 2 + x * scale, groundY - y * scale);
 

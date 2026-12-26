@@ -2,7 +2,6 @@ import 'dart:math' as math;
 
 import 'athlete.dart';
 import 'court.dart';
-import 'shot_planner.dart';
 import 'shuttle.dart';
 
 /// Plays one side. [skill] runs from 0 (beginner) to 1 (champion).
@@ -41,14 +40,19 @@ class AiController {
     _planned = false;
     _reaction = _lerp(0.4, 0.09) * (0.8 + _random.nextDouble() * 0.4);
     _reaction += deception * _lerp(0.42, 0.24);
-    final pressure = (shuttle.speed / 25).clamp(0.4, 1.5);
-    _willMiss = _random.nextDouble() < _lerp(0.24, 0.09) * pressure;
+    final pressure = (shuttle.speed / 32).clamp(0.4, 1.5);
+    _willMiss = _random.nextDouble() < _lerp(0.2, 0.09) * pressure;
   }
 
   void serve(PlayerCommand command, double dt) {
     command.move = 0;
     _serveDelay -= dt;
     if (_serveDelay > 0) return;
+    // Better players mix in fast, flat serves.
+    if (_random.nextDouble() < _lerp(0, 0.15)) {
+      command.shot = ShotType.smash;
+      return;
+    }
     command.shot = _random.nextDouble() < 0.6 ? ShotType.clear : ShotType.drop;
   }
 
@@ -98,7 +102,7 @@ class AiController {
 
     final wantsJump = skill > 0.3 && _random.nextDouble() < _lerp(0, 0.6);
     final error = (_random.nextDouble() * 2 - 1) * _lerp(0.55, 0.08);
-    final speed = Athlete.runSpeed * me.stats.speed;
+    final speed = me.topSpeed;
     final probe = shuttle.copy();
     const step = 1 / 60;
     for (double t = step; probe.y > 0.5 && t < 6; t += step) {
@@ -119,11 +123,17 @@ class AiController {
   }
 
   ShotType _chooseShot(Athlete me, Athlete opponent, Shuttle shuttle) {
-    final canSmash = ShotPlanner.canSmashFrom(shuttle.y);
+    final canSmash = shuttle.y >= Stroke.smashHeight;
     if (canSmash && _random.nextDouble() < _lerp(0.15, 0.7)) {
       return ShotType.smash;
     }
     if (_random.nextDouble() < _lerp(0, 0.12)) return ShotType.trick;
+    // Drives a flat shuttle back, and takes the pace off a smash.
+    final isFast = shuttle.speed > 11;
+    if (!canSmash && shuttle.y > 1.2 && _random.nextDouble() < _lerp(0, 0.3)) {
+      return ShotType.smash;
+    }
+    if (isFast && _random.nextDouble() < _lerp(0.1, 0.45)) return ShotType.drop;
     if (_random.nextDouble() < _lerp(0.1, 0.8)) {
       final opponentDepth = opponent.x * opponent.side.sign;
       if (opponentDepth > 3.6) return ShotType.drop;

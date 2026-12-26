@@ -58,14 +58,7 @@ class CharacterScreen extends StatelessWidget {
             character: character,
             selected: character.id == selectedId,
             onTap: () => Navigator.of(context).pop(character),
-            onEdit: character.isCustom
-                ? () => Navigator.of(context).push<Character>(
-                    MaterialPageRoute(
-                      builder: (_) =>
-                          CharacterEditorScreen(existing: character),
-                    ),
-                  )
-                : null,
+            onEdit: () => editCharacter(context, character),
           );
         },
       ),
@@ -130,7 +123,7 @@ class _CharacterCard extends StatelessWidget {
   final Character character;
   final bool selected;
   final VoidCallback onTap;
-  final VoidCallback? onEdit;
+  final VoidCallback onEdit;
 
   @override
   Widget build(BuildContext context) => _Card(
@@ -155,16 +148,15 @@ class _CharacterCard extends StatelessWidget {
             ],
           ),
         ),
-        if (onEdit != null)
-          Positioned(
-            left: 0,
-            top: 0,
-            child: IconButton(
-              tooltip: 'Edit ${character.name}',
-              onPressed: onEdit,
-              icon: Icon(Icons.edit_rounded, size: 20.r),
-            ),
+        Positioned(
+          left: 0,
+          top: 0,
+          child: IconButton(
+            tooltip: 'Edit ${character.name}',
+            onPressed: onEdit,
+            icon: Icon(Icons.edit_rounded, size: 20.r),
           ),
+        ),
       ],
     ),
   );

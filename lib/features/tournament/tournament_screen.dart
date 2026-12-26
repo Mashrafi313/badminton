@@ -29,7 +29,10 @@ class TournamentScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final progress = AppScope.progressOf(context);
-    final tournament = Tournament.tryDecode(progress.tournament);
+    final tournament = Tournament.tryDecode(
+      progress.tournament,
+      latest: progress.current,
+    );
     if (tournament == null) {
       return PageFrame(
         title: 'New tournament',

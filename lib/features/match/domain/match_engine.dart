@@ -105,7 +105,7 @@ class MatchEngine {
     final canMove =
         isFlying || (phase == MatchPhase.serving && server != Side.left);
     left.step(dt, canMove ? _moveFor(Side.left, leftCommand.move) : 0);
-    right.step(dt, right.vx / (Athlete.runSpeed * right.stats.speed));
+    right.step(dt, right.vx / right.topSpeed);
     if (phase == MatchPhase.serving) {
       _holdShuttle();
     } else if (isFlying) {
@@ -127,6 +127,16 @@ class MatchEngine {
     }
     leftCommand.clearPresses();
     rightCommand.clearPresses();
+    for (final side in Side.values) {
+      _tire(athlete(side), dt);
+    }
+  }
+
+  /// Hard running wears players out, and they catch their breath in between.
+  void _tire(Athlete me, double dt) {
+    final effort = (me.vx.abs() / Athlete.runSpeed).clamp(0.0, 1.0);
+    final cost = phase == MatchPhase.rally ? 0.055 * effort - 0.008 : -0.09;
+    me.tire(cost * dt);
   }
 
   void _stepServing(double dt) {
@@ -232,7 +242,9 @@ class MatchEngine {
     final me = athlete(side);
     final input = command(side);
     if (input.jump && !me.airborne) {
-      me.jump();
+      me
+        ..jump()
+        ..tire(0.02);
       _events.add(JumpEvent(side));
     }
     final shot = input.shot;
@@ -242,7 +254,9 @@ class MatchEngine {
     } else if (shot != null && me.canSwing) {
       final leap = shot == ShotType.smash && _shouldLeap(me);
       if (leap) {
-        me.jump();
+        me
+          ..jump()
+          ..tire(0.02);
         _events.add(JumpEvent(side));
       }
       me.startSwing(shot, window: leap ? 0.42 : Athlete.swingWindow);
@@ -276,8 +290,14 @@ class MatchEngine {
     final shot = player.swing!;
     final quality = player.contactQuality(shuttle);
     final overhead = shuttle.y - player.height > 1.55;
-    final isSmash =
-        shot == ShotType.smash && ShotPlanner.canSmashFrom(shuttle.y);
+    final incoming = shuttle.speed;
+    final stroke = Stroke.of(
+      shot,
+      depth: shuttle.x.abs(),
+      height: shuttle.y,
+      incoming: incoming,
+    );
+    final isSmash = stroke == Stroke.smash;
     final isSuper = isSmash && player.energy >= 1;
 
     // The same trick fools an opponent less each time.
@@ -298,11 +318,13 @@ class MatchEngine {
       aim: isTrick
           ? (rivalIsDeep ? -1 : 1)
           : command(player.side).move * player.side.facing,
-      power: player.stats.power,
+      power: player.strength,
       control: player.stats.control,
+      incoming: incoming,
       superSmash: isSuper,
     );
     player.finishSwing(overhead: overhead);
+    if (isSmash) player.tire(0.03);
     player.energy = isSuper
         ? 0
         : math.min(1, player.energy + (quality >= 0.85 ? 0.2 : 0.09));
@@ -329,6 +351,7 @@ class MatchEngine {
         isServe: false,
         isSmash: isSmash,
         isSuper: isSuper,
+        stroke: stroke,
       ),
     );
   }

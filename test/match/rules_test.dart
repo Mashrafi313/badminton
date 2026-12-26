@@ -62,6 +62,11 @@ void main() {
               final where = '$side $shot from $depth,$y';
               expect(flight.clearsNet(0), isTrue, reason: where);
               expect(
+                flight.apex,
+                lessThan(Court.ceiling + 0.05),
+                reason: where,
+              );
+              expect(
                 flight.landingX * side.facing,
                 inInclusiveRange(0.3, Court.halfLength),
                 reason: where,

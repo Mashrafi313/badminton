@@ -9,11 +9,22 @@ class ShotPlanner {
 
   final math.Random _random;
 
-  static const double _smashSpeed = 23;
-  static const double _superSmashSpeed = 32;
-  static const double _smashMinHeight = Court.netHeight + 0.45;
+  static const double _smashSpeed = 28;
+  static const double _superSmashSpeed = 40;
 
-  static bool canSmashFrom(double height) => height >= _smashMinHeight;
+  static const List<double> _anyAngle = [
+    4,
+    12,
+    20,
+    28,
+    36,
+    44,
+    52,
+    60,
+    68,
+    74,
+    79,
+  ];
 
   /// [aim] runs from -1 (shorter) to 1 (deeper), [quality] from 0 to 1.
   Shuttle plan({
@@ -25,6 +36,7 @@ class ShotPlanner {
     double aim = 0,
     double power = 1,
     double control = 1,
+    double incoming = 0,
     bool superSmash = false,
   }) {
     final from = Shuttle(x: x, y: y);
@@ -32,23 +44,21 @@ class ShotPlanner {
     double depth(double base, double range, double noise) =>
         base + aim * range + (_random.nextDouble() * 2 - 1) * wobble * noise;
 
-    final launch = switch (shot) {
-      ShotType.clear => _highest(from, side, depth(4.5, 0.55, 2.6)),
-      ShotType.trick => _trick(from, side, depth, isDeep: aim >= 0),
-      ShotType.drop => _lob(from, side, depth(1.6, 0.6, 0.7), const [
-        4,
-        12,
-        20,
-        28,
-        36,
-        44,
-        52,
-        60,
-        68,
-        74,
-        79,
-      ], 0.18),
-      ShotType.smash when canSmashFrom(y) => _smash(
+    final stroke = Stroke.of(
+      shot,
+      depth: x.abs(),
+      height: y,
+      incoming: incoming,
+    );
+    final launch = switch (stroke) {
+      Stroke.clear ||
+      Stroke.lift => _highest(from, side, depth(4.5, 0.55, 2.6)),
+      Stroke.trick => _trick(from, side, depth, isDeep: aim >= 0),
+      Stroke.drop => _lob(from, side, depth(1.6, 0.6, 0.7), _anyAngle, 0.18),
+      // Tumbles just over the tape. The hardest shot to time.
+      Stroke.netShot => _lob(from, side, depth(0.8, 0.3, 0.7), _anyAngle, 0.1),
+      Stroke.block => _lob(from, side, depth(1.1, 0.4, 0.8), _anyAngle, 0.14),
+      Stroke.smash => _smash(
         from,
         side,
         (superSmash ? _superSmashSpeed : _smashSpeed) *
@@ -56,7 +66,7 @@ class ShotPlanner {
             (0.82 + 0.18 * quality),
         depth(3.9, 0.9, 2.4),
       ),
-      ShotType.smash => _drive(from, side, depth(4.3, 0.6, 1.3)),
+      Stroke.drive => _drive(from, side, depth(4.3, 0.6, 1.3)),
     };
 
     // A mistimed stroke loses pace, which is how shots end up in the net.
@@ -93,21 +103,9 @@ class ShotPlanner {
     required bool isDeep,
   }) => isDeep
       ? _drive(from, side, depth(4.7, 0, 3.4))
-      : _lob(from, side, depth(1.2, 0, 1.5), const [
-          4,
-          12,
-          20,
-          28,
-          36,
-          44,
-          52,
-          60,
-          68,
-          74,
-          79,
-        ], 0.1);
+      : _lob(from, side, depth(1.2, 0, 1.5), _anyAngle, 0.1);
 
-  /// The highest arc that stays on screen, to give the hitter time.
+  /// The highest arc below the ceiling, to give the hitter time.
   Shuttle _highest(Shuttle from, Side side, double depth) {
     for (double angle = 72; angle >= 12; angle -= 4) {
       final launch = _solveSpeed(from, side, depth, angle);
@@ -133,7 +131,7 @@ class ShotPlanner {
     return _belowCeiling(launch);
   }
 
-  /// Softens a shot that would fly off the screen, so it lands shorter.
+  /// Softens a shot that would fly too high, so it lands shorter.
   Shuttle _belowCeiling(Shuttle launch) {
     while (Flight.of(launch).apex > Court.ceiling && launch.vy > 0.5) {
       launch.vx *= 0.96;
@@ -160,7 +158,7 @@ class ShotPlanner {
 
   Shuttle _solveSpeed(Shuttle from, Side side, double depth, double angle) {
     double low = 1;
-    double high = 70;
+    double high = 110;
     for (var i = 0; i < 16; i++) {
       final mid = (low + high) / 2;
       final reached =

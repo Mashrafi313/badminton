@@ -9,6 +9,7 @@ import '../../core/catalog.dart';
 import '../../core/game_audio.dart';
 import '../../core/peer_link.dart';
 import '../bluetooth/lobby_screen.dart';
+import '../characters/character_editor_screen.dart';
 import '../characters/character_screen.dart';
 import '../match/game/arena_painter.dart';
 import '../match/game/court_view.dart';
@@ -67,24 +68,41 @@ class HomeScreen extends StatelessWidget {
                       ),
                       Expanded(child: AthletePreview(look: progress.look)),
                       SizedBox(height: 8.h),
-                      Center(
-                        child: PillButton(
-                          label: progress.character.id == guest.id
-                              ? 'Choose character'
-                              : progress.character.name,
-                          icon: Icons.switch_account_rounded,
-                          color: Palette.ink,
-                          onPressed: () async {
-                            final chosen = await pickCharacter(
-                              context,
-                              title: 'Play as',
-                              selected: progress.character,
-                            );
-                            if (chosen != null) {
-                              progress.selectCharacter(chosen);
-                            }
-                          },
-                        ),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        spacing: 8.r,
+                        children: [
+                          Flexible(
+                            child: PillButton(
+                              label: progress.character.name == guest.name
+                                  ? 'Choose character'
+                                  : progress.character.name,
+                              icon: Icons.switch_account_rounded,
+                              color: Palette.ink,
+                              onPressed: () async {
+                                final chosen = await pickCharacter(
+                                  context,
+                                  title: 'Play as',
+                                  selected: progress.character,
+                                );
+                                if (chosen != null) {
+                                  progress.selectCharacter(chosen);
+                                }
+                              },
+                            ),
+                          ),
+                          IconButton.filled(
+                            tooltip: 'Edit character',
+                            style: IconButton.styleFrom(
+                              backgroundColor: Palette.ink,
+                              foregroundColor: Palette.text,
+                              minimumSize: tapSize,
+                            ),
+                            onPressed: () =>
+                                editCharacter(context, progress.character),
+                            icon: const Icon(Icons.edit_rounded),
+                          ),
+                        ],
                       ),
                     ],
                   ),

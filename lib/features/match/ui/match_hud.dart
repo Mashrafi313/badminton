@@ -41,6 +41,7 @@ class MatchHud extends StatelessWidget {
                   name: setup.leftName,
                   color: setup.leftLook.shirt,
                   energy: data.leftEnergy,
+                  stamina: data.leftStamina,
                 ),
               ),
             ),
@@ -58,6 +59,7 @@ class MatchHud extends StatelessWidget {
                       name: setup.rightName,
                       color: setup.rightLook.shirt,
                       energy: data.rightEnergy,
+                      stamina: data.rightStamina,
                       alignEnd: true,
                     ),
                   ),
@@ -84,7 +86,10 @@ class MatchHud extends StatelessWidget {
                       'to serve'
                 : 'Your serve: Clear goes long, Drop goes short',
           ),
-        if (data.banner != null && data.phase == MatchPhase.pointOver)
+        if (data.isReplay) const _Chip('Replay: tap any shot to skip'),
+        if (!data.isReplay &&
+            data.banner != null &&
+            data.phase == MatchPhase.pointOver)
           FittedBox(fit: BoxFit.scaleDown, child: _Banner(data.banner!)),
         // With two sets of controls there is no room at the bottom.
         if (setup.isTwoPlayer)
@@ -127,12 +132,14 @@ class _PlayerPlate extends StatelessWidget {
     required this.name,
     required this.color,
     required this.energy,
+    required this.stamina,
     this.alignEnd = false,
   });
 
   final String name;
   final Color color;
   final int energy;
+  final int stamina;
   final bool alignEnd;
 
   @override
@@ -177,6 +184,16 @@ class _PlayerPlate extends StatelessWidget {
             backgroundColor: const Color(0x40FFFFFF),
             color: full ? Palette.gold : Palette.orange,
             semanticsLabel: '$name power',
+          ),
+          LinearProgressIndicator(
+            value: stamina / BadmintonGame.energySteps,
+            minHeight: 4.h,
+            borderRadius: BorderRadius.circular(4.r),
+            backgroundColor: const Color(0x40FFFFFF),
+            color: stamina < BadmintonGame.energySteps * 0.3
+                ? Palette.red
+                : Palette.sky,
+            semanticsLabel: '$name stamina',
           ),
         ],
       ),

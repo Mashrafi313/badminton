@@ -4,8 +4,17 @@ import 'package:flutter_screenutil/flutter_screenutil.dart';
 import '../../app/app_scope.dart';
 import '../../app/palette.dart';
 import '../../app/widgets.dart';
+import '../../core/catalog.dart';
 import '../../core/character.dart';
 import '../home/athlete_preview.dart';
+
+/// Opens the editor and returns the saved character, or null.
+Future<Character?> editCharacter(BuildContext context, Character character) =>
+    Navigator.of(context).push<Character>(
+      MaterialPageRoute(
+        builder: (_) => CharacterEditorScreen(existing: character),
+      ),
+    );
 
 /// Creates a character, or edits [existing]. Returns the saved character.
 class CharacterEditorScreen extends StatefulWidget {
@@ -89,15 +98,18 @@ class _CharacterEditorScreenState extends State<CharacterEditorScreen> {
       gender: _gender,
       look: _look,
     );
-    AppScope.progressOf(context).saveCustom(character);
+    AppScope.progressOf(context).saveCharacter(character);
     Navigator.of(context).pop(character);
   }
 
-  Future<void> _delete(Character character) async {
+  Future<void> _remove(Character character) async {
+    final (question, action) = character.isCustom
+        ? ('Delete ${character.name}?', 'Delete')
+        : ('Go back to the original ${_original(character).name}?', 'Reset');
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: Text('Delete ${character.name}?'),
+        title: Text(question),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(context).pop(false),
@@ -105,19 +117,31 @@ class _CharacterEditorScreenState extends State<CharacterEditorScreen> {
           ),
           TextButton(
             onPressed: () => Navigator.of(context).pop(true),
-            child: const Text('Delete', style: TextStyle(color: Palette.red)),
+            child: Text(action, style: const TextStyle(color: Palette.red)),
           ),
         ],
       ),
     );
     if (confirmed != true || !mounted) return;
-    AppScope.progressOf(context).deleteCustom(character);
+    AppScope.progressOf(context).removeCharacter(character);
     Navigator.of(context).pop();
   }
+
+  static Character _original(Character character) => opponents
+      .map((o) => o.character)
+      .firstWhere((c) => c.id == character.id, orElse: () => guest);
+
+  /// Puts the character's own colour first when it isn't one of [colors].
+  static List<Color> _with(Color? own, List<Color> colors) =>
+      own == null || colors.contains(own) ? colors : [own, ...colors];
 
   @override
   Widget build(BuildContext context) {
     final existing = widget.existing;
+    final own = existing?.look;
+    final canRemove =
+        existing != null &&
+        (existing.isCustom || AppScope.progressOf(context).isEdited(existing));
     return PageFrame(
       title: existing == null ? 'Create character' : 'Edit character',
       child: Row(
@@ -138,12 +162,16 @@ class _CharacterEditorScreenState extends State<CharacterEditorScreen> {
                       icon: Icons.check_rounded,
                       onPressed: _save,
                     ),
-                    if (existing != null)
+                    if (canRemove)
                       IconButton(
-                        tooltip: 'Delete',
+                        tooltip: existing.isCustom ? 'Delete' : 'Reset',
                         color: Palette.red,
-                        onPressed: () => _delete(existing),
-                        icon: const Icon(Icons.delete_rounded),
+                        onPressed: () => _remove(existing),
+                        icon: Icon(
+                          existing.isCustom
+                              ? Icons.delete_rounded
+                              : Icons.restart_alt_rounded,
+                        ),
                       ),
                   ],
                 ),
@@ -184,25 +212,25 @@ class _CharacterEditorScreenState extends State<CharacterEditorScreen> {
                 ),
                 _ColorRow(
                   label: 'Hair colour',
-                  colors: _hairs,
+                  colors: _with(own?.hair, _hairs),
                   selected: _look.hair,
                   onSelected: (c) => _setLook(_look.copyWith(hair: c)),
                 ),
                 _ColorRow(
                   label: 'Skin',
-                  colors: _skins,
+                  colors: _with(own?.skin, _skins),
                   selected: _look.skin,
                   onSelected: (c) => _setLook(_look.copyWith(skin: c)),
                 ),
                 _ColorRow(
                   label: 'Shirt',
-                  colors: _kit,
+                  colors: _with(own?.shirt, _kit),
                   selected: _look.shirt,
                   onSelected: (c) => _setLook(_look.copyWith(shirt: c)),
                 ),
                 _ColorRow(
                   label: 'Shorts',
-                  colors: _kit,
+                  colors: _with(own?.shorts, _kit),
                   selected: _look.shorts,
                   onSelected: (c) => _setLook(_look.copyWith(shorts: c)),
                 ),

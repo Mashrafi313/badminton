@@ -56,8 +56,8 @@ class _MatchOptionsScreenState extends State<MatchOptionsScreen> {
   @override
   Widget build(BuildContext context) {
     final progress = AppScope.progressOf(context);
-    final player = _playerOr(progress.character);
-    final rival = _rivalFor(player);
+    final player = progress.current(_playerOr(progress.character));
+    final rival = progress.current(_rivalFor(player));
     void play() {
       final setup = quickSetup(
         progress,

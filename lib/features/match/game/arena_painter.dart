@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:flutter/painting.dart';
 
@@ -7,12 +8,36 @@ import '../domain/court.dart';
 import 'court_view.dart';
 
 /// Paints the static scenery. It is baked into one image, so detail is free.
-void paintArena(Canvas canvas, CourtView view, Arena arena) {
+/// [margin] is how far it continues past the screen.
+void paintArena(
+  Canvas canvas,
+  CourtView view,
+  Arena arena, {
+  EdgeInsets margin = EdgeInsets.zero,
+}) {
   final random = math.Random(4);
   final w = view.size.width;
   final h = view.size.height;
   final horizon = view.floor(0, -1).dy - view.scale * 0.35;
-  final backdrop = Rect.fromLTRB(-20, -20, w + 20, horizon);
+  final backdrop = Rect.fromLTRB(
+    -20,
+    -20,
+    w + margin.horizontal + 20,
+    horizon + margin.top,
+  );
+
+  // Slightly out of focus, so the players stand out.
+  canvas
+    ..saveLayer(
+      null,
+      Paint()
+        ..imageFilter = ui.ImageFilter.blur(
+          sigmaX: view.scale * 0.025,
+          sigmaY: view.scale * 0.025,
+          tileMode: TileMode.decal,
+        ),
+    )
+    ..translate(-margin.left, -margin.top);
 
   switch (arena) {
     case Arena.hall:
@@ -24,6 +49,7 @@ void paintArena(Canvas canvas, CourtView view, Arena arena) {
     case Arena.village:
       _village(canvas, view, backdrop, random);
   }
+  canvas.restore();
 
   final (floorTop, floorBottom, court, courtEdge) = switch (arena) {
     Arena.hall => (0xFFB9794A, 0xFF8A5430, 0xFF1F9E73, 0xFF167A5A),
@@ -31,12 +57,64 @@ void paintArena(Canvas canvas, CourtView view, Arena arena) {
     Arena.city => (0xFF2A2F55, 0xFF171A36, 0xFF3A56C5, 0xFF2B3F9A),
     Arena.village => (0xFFC99B63, 0xFFA06F3E, 0xFFB37F4A, 0xFFBE8D56),
   };
-  final floor = Rect.fromLTRB(-20, horizon, w + 20, h + 20);
+  final floor = Rect.fromLTRB(
+    -20 - margin.left,
+    horizon,
+    w + margin.right + 20,
+    h + margin.bottom + 20,
+  );
   canvas.drawRect(
     floor,
     _gradient(floor, [Color(floorTop), Color(floorBottom)]),
   );
+  if (arena == Arena.hall) _planks(canvas, view, floor);
   _court(canvas, view, Color(court), Color(courtEdge));
+  _light(canvas, view, floor, arena);
+}
+
+/// Seams between the boards of a sports hall floor.
+void _planks(Canvas canvas, CourtView view, Rect floor) {
+  final seam = Paint()
+    ..color = const Color(0x24401F0C)
+    ..strokeWidth = math.max(1, view.scale * 0.014);
+  var gap = view.scale * 0.1;
+  for (var y = floor.top + gap; y < floor.bottom; y += gap) {
+    canvas.drawLine(Offset(floor.left, y), Offset(floor.right, y), seam);
+    gap *= 1.12;
+  }
+}
+
+/// A pool of light over the court that fades towards the edges, and the glow
+/// of the background on a polished floor.
+void _light(Canvas canvas, CourtView view, Rect floor, Arena arena) {
+  final s = view.scale;
+  final (glow, sheen, dark) = switch (arena) {
+    Arena.hall => (0x38FFFFFF, 0x4DBFE0FF, 0x66000000),
+    Arena.beach => (0x26FFE2A8, 0x33FFB56B, 0x33402010),
+    Arena.city => (0x3059C8FF, 0x4DFF4FB0, 0x73000010),
+    Arena.village => (0x26FFF3C4, 0x1FFFFFFF, 0x33301800),
+  };
+  canvas
+    ..save()
+    ..clipRect(floor)
+    ..translate(view.size.width / 2, view.groundY)
+    ..scale(s * 7.6, s * 1.9);
+  const unit = Rect.fromLTRB(-1, -1, 1, 1);
+  canvas
+    ..drawRect(
+      unit.inflate(3),
+      Paint()
+        ..shader = RadialGradient(
+          colors: [Color(glow), Color(glow).withAlpha(0), Color(dark)],
+          stops: const [0, 0.7, 1],
+        ).createShader(unit),
+    )
+    ..restore();
+  final strip = Rect.fromLTWH(floor.left, floor.top, floor.width, s * 0.5);
+  canvas.drawRect(
+    strip,
+    _gradient(strip, [Color(sheen), Color(sheen).withAlpha(0)]),
+  );
 }
 
 Paint _gradient(Rect rect, List<Color> colors) => Paint()

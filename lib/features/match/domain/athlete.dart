@@ -44,6 +44,15 @@ class Athlete {
   double height = 0;
   double vy = 0;
 
+  /// 1 is fresh and 0 is worn out. Tired players are slower and hit softer.
+  double stamina = 1;
+
+  double get topSpeed => runSpeed * stats.speed * (0.8 + 0.2 * stamina);
+  double get strength => stats.power * (0.88 + 0.12 * stamina);
+
+  /// Above zero uses energy up and below zero wins it back.
+  void tire(double amount) => stamina = (stamina - amount).clamp(0.0, 1.0);
+
   /// Power gauge from 0 to 1; a full gauge turns the next smash super.
   double energy = 0;
 
@@ -97,7 +106,7 @@ class Athlete {
   }
 
   void step(double dt, double move) {
-    final target = move.clamp(-1.0, 1.0) * runSpeed * stats.speed;
+    final target = move.clamp(-1.0, 1.0) * topSpeed;
     final change = _acceleration * dt;
     vx += (target - vx).clamp(-change, change);
     x += vx * dt;

@@ -23,13 +23,14 @@ AthleteLook _rivalLook(Character me, Character rival) =>
 
 MatchSetup tourSetup(Progress progress, int index) {
   final opponent = opponents[index];
+  final rival = progress.current(opponent.character);
   return MatchSetup(
     title: 'World tour',
     leftName: progress.character.name,
     leftLook: progress.look,
     leftStats: progress.stats,
-    rightName: opponent.name,
-    rightLook: _rivalLook(progress.character, opponent.character),
+    rightName: rival.name,
+    rightLook: _rivalLook(progress.character, rival),
     arena: opponent.arena,
     points: opponent.points,
     aiSkill: opponent.skill,
@@ -83,7 +84,7 @@ MatchSetup peerSetup(Progress progress, PeerMatch peer) {
     title: 'Two phones',
     leftName: peer.me.name,
     leftLook: peer.me.look,
-    rightName: rival.id == guest.id ? 'Friend' : rival.name,
+    rightName: rival.name == guest.name ? 'Friend' : rival.name,
     rightLook: isSame ? rival.look.awayKit : rival.look,
     arena: peer.rules!.arena,
     points: peer.rules!.points,

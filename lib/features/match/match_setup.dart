@@ -79,4 +79,4 @@ class MatchResult {
 }
 
 /// Turns simulation speed into the kind of number seen on TV.
-int displaySpeed(double metresPerSecond) => (metresPerSecond * 13).round();
+int displaySpeed(double metresPerSecond) => (metresPerSecond * 10.7).round();

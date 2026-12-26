@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../../core/catalog.dart';
 import '../../../core/commentary.dart';
 import '../../../core/game_audio.dart';
 import '../../bluetooth/peer_match.dart';
@@ -16,7 +17,9 @@ import '../domain/match_event.dart';
 import '../match_setup.dart';
 import 'court_view.dart';
 import 'effects.dart';
+import 'match_camera.dart';
 import 'match_components.dart';
+import 'replay.dart';
 
 /// The numbers shown over the court. Equal values don't trigger a rebuild.
 typedef HudData = ({
@@ -27,6 +30,9 @@ typedef HudData = ({
   int rally,
   int leftEnergy,
   int rightEnergy,
+  int leftStamina,
+  int rightStamina,
+  bool isReplay,
   Side server,
   MatchPhase phase,
   String? banner,
@@ -75,23 +81,34 @@ class BadmintonGame extends FlameGame {
   late final EffectsComponent _effects = EffectsComponent(() => _view);
   late final NetComponent _net = NetComponent(() => _view);
   late final ShuttleComponent _shuttle = ShuttleComponent(() => _view, engine);
+  final MatchCamera _camera = MatchCamera();
+  final Replay _replay = Replay();
   late final Map<Side, PlayerComponent> _players = {
-    Side.left: PlayerComponent(() => _view, engine, Side.left, setup.leftLook),
-    Side.right: PlayerComponent(
-      () => _view,
-      engine,
-      Side.right,
-      setup.rightLook,
-    ),
+    for (final side in Side.values)
+      side: PlayerComponent(
+        () => _view,
+        engine,
+        side,
+        side == Side.left ? setup.leftLook : setup.rightLook,
+        isFloorShiny: _isIndoors || setup.arena == Arena.city,
+        onSound: (sound, volume) => audio.play(sound, volume: volume),
+      ),
   };
-  final _Stage _stage = _Stage();
+  late final _Stage _stage = _Stage((canvas) => _camera.apply(canvas, _view));
 
   /// Keeps the court on screen but still, such as behind the tutorial.
   bool frozen = false;
   String? _banner;
+  double _sinceCrowd = 0;
+  double _excitement = 0;
   double _slowTimer = 0;
   double _slowRate = 1;
   double _shake = 0;
+
+  /// Seconds until the replay of the last point, or null without one.
+  double? _replayIn;
+  int _pointsSinceReplay = 0;
+  HitEvent? _lastHit;
 
   @override
   Color backgroundColor() => const Color(0xFF0B1B2E);
@@ -110,7 +127,7 @@ class BadmintonGame extends FlameGame {
       _shuttle,
       _effects,
     ]);
-    add(_stage);
+    addAll([_stage, VignetteComponent(view)]);
   }
 
   @override
@@ -122,6 +139,7 @@ class BadmintonGame extends FlameGame {
   @override
   void update(double dt) {
     if (frozen) return super.update(0);
+    if (_replay.isPlaying) return _showReplay(dt);
     _commentator.update(dt);
     var rate = 1.0;
     if (_slowTimer > 0) {
@@ -130,6 +148,9 @@ class BadmintonGame extends FlameGame {
     }
     _advance(dt * rate).forEach(_react);
     super.update(dt * rate);
+    _camera.follow(engine, _view, dt);
+    _murmur(dt);
+    _record(dt * rate);
 
     _shake = math.max(0, _shake - dt * 3.2);
     final reach = _shake * _shake * 12;
@@ -143,6 +164,71 @@ class BadmintonGame extends FlameGame {
         ..isTrick = false;
     }
     hud.value = _readHud();
+  }
+
+  bool get _isIndoors => setup.arena == Arena.hall;
+
+  /// The crowd gets louder the longer a rally lasts.
+  void _murmur(double dt) {
+    final target = engine.phase == MatchPhase.rally
+        ? math.min(1.0, engine.rallyHits / 16)
+        : 0.0;
+    _excitement += (target - _excitement) * (1 - math.exp(-dt * 0.8));
+    _sinceCrowd += dt;
+    if (_sinceCrowd < 0.25) return;
+    _sinceCrowd = 0;
+    // Outdoor courts have fewer people around them.
+    final size = _isIndoors ? 1.0 : 0.45;
+    audio.setCrowd(((0.3 + 0.6 * _excitement) * size * 20).round() / 20);
+  }
+
+  void _record(double dt) {
+    // Both phones have to stay in step, so there are no replays between them.
+    if (peer != null) return;
+    _replay.record(
+      _players[Side.left]!.frame,
+      _players[Side.right]!.frame,
+      _shuttle.frame,
+      dt,
+    );
+    final wait = _replayIn;
+    if (wait == null) return;
+    _replayIn = wait - dt;
+    if (wait > dt) return;
+    _replayIn = null;
+    _pointsSinceReplay = 0;
+    _replay.start();
+  }
+
+  void _showReplay(double dt) {
+    final commands = [engine.leftCommand, engine.rightCommand];
+    final isSkipped =
+        _replay.canSkip && commands.any((c) => c.shot != null || c.jump);
+    for (final command in commands) {
+      command.clearPresses();
+    }
+    if (isSkipped) _replay.stop();
+    final frame = isSkipped ? null : _replay.advance(dt);
+    _players[Side.left]!.replay = frame?.left;
+    _players[Side.right]!.replay = frame?.right;
+    _shuttle.replay = frame?.shuttle;
+    if (frame != null) {
+      final at = frame.shuttle.position;
+      _camera.followReplay(at.dx, at.dy, _view, dt);
+    }
+    super.update(dt);
+    hud.value = _readHud();
+  }
+
+  /// Great shots and long rallies are worth seeing twice, but not every time.
+  void _planReplay(PointEvent point, {required bool isLast}) {
+    _replay.markPoint();
+    _pointsSinceReplay++;
+    final hit = _lastHit;
+    if (hit == null || point.reason != PointReason.winner) return;
+    final isGreat =
+        hit.isSmash || hit.shot == ShotType.trick || point.rally >= 12;
+    if (isLast || (isGreat && _pointsSinceReplay >= 3)) _replayIn = 0.8;
   }
 
   List<MatchEvent> _advance(double dt) {
@@ -164,6 +250,9 @@ class BadmintonGame extends FlameGame {
     rally: engine.rallyHits,
     leftEnergy: (engine.left.energy * energySteps).floor(),
     rightEnergy: (engine.right.energy * energySteps).floor(),
+    leftStamina: (engine.left.stamina * energySteps).ceil(),
+    rightStamina: (engine.right.stamina * energySteps).ceil(),
+    isReplay: _replay.isPlaying,
     server: engine.server,
     phase: engine.phase,
     banner: _banner,
@@ -209,6 +298,9 @@ class BadmintonGame extends FlameGame {
 
   void _onHit(HitEvent hit) {
     _banner = null;
+    _lastHit = hit;
+    _replay.markHit();
+    _players[hit.side]!.strike(hit.x, hit.y);
     if (hit.isSmash && hit.side == Side.left) {
       engine.topSmashSpeed = math.max(engine.topSmashSpeed, hit.speed);
     }
@@ -283,10 +375,30 @@ class BadmintonGame extends FlameGame {
         const Color(0xFFE0B0FF),
         size: 22,
       );
-    } else if (isHuman && hit.isPerfect) {
-      audio.play(Sfx.perfect, volume: 0.6);
-      _effects.label(hit.x, hit.y + 0.4, 'PERFECT', const Color(0xFFC8F03C));
+    } else if (isHuman && !hit.isServe) {
+      _nameStroke(hit);
     }
+  }
+
+  /// Names the finer shots, so players learn what their buttons can do.
+  void _nameStroke(HitEvent hit) {
+    final isFine = switch (hit.stroke) {
+      Stroke.netShot || Stroke.block || Stroke.drive || Stroke.lift => true,
+      _ => false,
+    };
+    if (hit.isPerfect) audio.play(Sfx.perfect, volume: 0.35);
+    final words = [
+      if (hit.isPerfect) 'PERFECT',
+      if (isFine) hit.stroke!.label.toUpperCase(),
+    ];
+    if (words.isEmpty) return;
+    _effects.label(
+      hit.x,
+      hit.y + 0.4,
+      words.join(' '),
+      hit.isPerfect ? const Color(0xFFC8F03C) : const Color(0xFFFFFFFF),
+      size: hit.isPerfect ? 20 : 15,
+    );
   }
 
   void _commentOnHit(HitEvent hit, {required bool isTrick}) {
@@ -327,13 +439,21 @@ class BadmintonGame extends FlameGame {
   void _onPoint(PointEvent point) {
     final humanWon = point.winner == Side.left;
     audio.play(setup.isTwoPlayer || humanWon ? Sfx.point : Sfx.losePoint);
-    if (point.rally >= 8 || humanWon) audio.play(Sfx.cheer, volume: 0.7);
+    final isSpecial = (_lastHit?.isSmash ?? false) || point.rally >= 8;
+    if (point.reason != PointReason.winner) {
+      audio.play(Sfx.gasp, volume: 0.6);
+    } else if (isSpecial) {
+      audio.play(Sfx.cheer, volume: 0.8);
+    } else {
+      audio.play(Sfx.applause, volume: humanWon ? 0.7 : 0.45);
+    }
     _effects.burst(point.x, 0.08, const [Color(0xFFFFFFFF)], 10, 2);
     final isLast = setup.mode == MatchMode.endless
         ? engine.lives <= 0
         : engine.score.isOver;
     if (isLast) _slow(0.35, 0.7);
     _banner = _describe(point, isLast: isLast);
+    _planReplay(point, isLast: isLast);
     if (!isLast) _commentOnPoint(point);
     if (!humanWon && !setup.isTwoPlayer) _buzz(HapticFeedback.mediumImpact);
   }
@@ -367,19 +487,24 @@ class BadmintonGame extends FlameGame {
 
   @override
   void onRemove() {
+    audio.setCrowd(0);
     hud.dispose();
     super.onRemove();
   }
 }
 
-/// Holds the whole scene so that camera shake moves everything together.
+/// Holds the whole scene so that the camera moves everything together.
 class _Stage extends Component {
+  _Stage(this._aim);
+
+  final void Function(Canvas canvas) _aim;
   Offset offset = Offset.zero;
 
   @override
   void renderTree(Canvas canvas) {
     canvas.save();
     canvas.translate(offset.dx, offset.dy);
+    _aim(canvas);
     super.renderTree(canvas);
     canvas.restore();
   }
