@@ -53,6 +53,13 @@ class PeerMatch extends ChangeNotifier {
   Character? rival;
   bool rivalAssist = true;
 
+  /// Whether each player's racket needs a repair.
+  bool isRivalWorn = false;
+  bool _isWorn = false;
+
+  /// Which arenas the other phone's version has.
+  Set<String> _rivalArenas = const {};
+
   /// False when the other phone has a version without voice.
   bool canTalk = false;
   bool isMicOn = false;
@@ -97,7 +104,14 @@ class PeerMatch extends ChangeNotifier {
   }
 
   /// Host only.
-  void start(PeerRules chosen) {
+  void start(PeerRules rules) {
+    final chosen = _rivalArenas.contains(rules.arena.name)
+        ? rules
+        : PeerRules(
+            points: rules.points,
+            arena: Arena.village,
+            guestAs: rules.guestAs,
+          );
     link.send({
       't': 'start',
       'points': chosen.points,
@@ -110,6 +124,15 @@ class PeerMatch extends ChangeNotifier {
   /// Either player may ask; the host then starts for both.
   void playAgain() =>
       isHost ? start(rules!.again()) : link.send({'t': 'again'});
+
+  /// Tells the other phone when this player's racket wears out or is repaired.
+  void setWorn(bool isWorn) {
+    if (isWorn == _isWorn) return;
+    _isWorn = isWorn;
+    if (stage == PeerStage.connected) {
+      link.send({'t': 'racket', 'worn': isWorn});
+    }
+  }
 
   void setPaused(bool paused) {
     link.send({'t': 'pause', 'on': paused});
@@ -177,16 +200,24 @@ class PeerMatch extends ChangeNotifier {
       case PeerFound(:final device):
         devices[device.address] = device;
         notifyListeners();
-      case PeerConnected():
+      case PeerConnected(isHost: final chosen):
+        isHost = chosen ?? isHost;
         link.send({
           't': 'hello',
           'v': _version,
           'who': me.encode(),
           'assist': moveAssist,
-          'voice': true,
+          'worn': _isWorn,
+          'voice': link.hasVoice,
+          'arenas': [for (final a in Arena.values) a.name],
         });
       case PeerReceived(:final message):
-        _onMessage(message);
+        // Someone else's phone sent this, so it can hold anything.
+        try {
+          _onMessage(message);
+        } on Object catch (error) {
+          debugPrint('Skipped a message: $error');
+        }
       case PeerMicStopped():
         isMicOn = false;
         notifyListeners();
@@ -214,8 +245,16 @@ class PeerMatch extends ChangeNotifier {
         }
         rival = Character.tryDecode(message['who'] as String) ?? guest;
         rivalAssist = message['assist'] as bool;
-        canTalk = message['voice'] == true;
+        canTalk = link.hasVoice && message['voice'] == true;
+        _rivalArenas = switch (message['arenas']) {
+          final List<dynamic> names => names.whereType<String>().toSet(),
+          // What there was before phones said so.
+          _ => const {'hall', 'beach', 'city', 'village'},
+        };
+        isRivalWorn = message['worn'] == true;
         _enter(PeerStage.connected);
+      case 'racket':
+        isRivalWorn = message['worn'] == true;
       case 'start':
         _begin(
           PeerRules(
@@ -285,9 +324,13 @@ class PeerMatch extends ChangeNotifier {
 
     final events = <MatchEvent>[];
     for (final snapshot in _snapshots) {
-      MatchSync.apply(snapshot, engine);
-      for (final e in snapshot['e'] as List<dynamic>? ?? const []) {
-        events.add(MatchSync.decodeEvent(e as List<dynamic>));
+      try {
+        MatchSync.apply(snapshot, engine);
+        for (final e in snapshot['e'] as List<dynamic>? ?? const []) {
+          events.add(MatchSync.decodeEvent(e as List<dynamic>));
+        }
+      } on Object catch (error) {
+        debugPrint('Skipped a snapshot: $error');
       }
     }
     _snapshots.clear();

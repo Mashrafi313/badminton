@@ -11,8 +11,12 @@ A fast side-view badminton game built with Flutter and Flame. It needs Flutter 3
 - **World tour**: twelve opponents, each harder than the last, with up to three stars per match
 - **Quick match**: choose both characters, the level, points and arena
 - **Endless rally**: three lives, and the coach keeps improving
-- **Two players**: two Android phones on the same Wi-Fi, a hotspot or Bluetooth. Tap the microphone to talk to each other; it starts off
-- **Tournament**: 8, 16 or 32 players in groups of four, then knockout rounds (round of 16, quarterfinal, semifinal, final). Computer players fill the empty places. The champion wins a trophy and prize money. Matches between two people can use one phone or two
+- **Two players**: two Android phones on the same Wi-Fi, a hotspot or Bluetooth. Tap the microphone to talk to each other; it starts off. Over the internet, meet anyone or send a friend a room code (without voice). This needs a server, see below
+- **Pro tour**: nine events in the style of the professional season, from Challenge to Super 1000 and the finals. A seeded draw of 32, straight knockout, best of three games. Results earn world ranking points, which open the bigger events
+- **Your own tournament**: 8, 16 or 32 players in groups of four, then knockout rounds (round of 16, quarterfinal, semifinal, final). Computer players fill the empty places. The champion wins a trophy and prize money. Matches between two people can use one phone or two
+- **History**: every finished tournament, and how many each player has won
+
+Every tournament stays in one arena. Four nature arenas (tea garden, pine forest, waterfall and snowy peaks) are unlocked with coins.
 
 Matches have spoken English commentary with captions. It can be turned off in Settings.
 
@@ -35,6 +39,8 @@ The four shot buttons depend on where the shuttle is met: Clear becomes a lift f
 - `lib/features/match/ui`: touch controls, score display and overlays
 - `lib/features/bluetooth`: finding the other phone and keeping both in step. The host's phone runs the match; the guest's follows it
 - `lib/features/tournament`: the draw, group tables, knockout rounds, trophies and setup
+- `lib/features/tournament/pro_tour.dart`: the events and the world ranking
+- `lib/core/internet_link.dart`: the internet connection, and `server/`: the server that passes messages between two phones
 - `android/.../PhoneLink.kt`: what every two-phone connection shares. `BluetoothMatch.kt` and `WifiMatch.kt` find the other phone
 - `android/.../VoiceChat.kt`: recording and playing voice, sent between the game messages (`PeerFrames.kt`)
 - `lib/app/scaling.dart`: the screen the layouts were drawn for. Sizes use `.w`, `.h`, `.r` and `.sp` from flutter_screenutil, so they scale with the device
@@ -46,10 +52,19 @@ The four shot buttons depend on where the shuttle is met: Clear becomes a lift f
 - `tool/make_commentary.py`: records the lines in `lib/core/commentary.dart` with the Kokoro voice model (setup is explained in the file)
 - `tool/make_icons.py`: draws the logo and every app icon (needs Pillow)
 
+## Internet play
+
+Two phones on the internet can't reach each other directly, so a small server passes their messages on. It stores nothing. Without a server address, the game hides internet play.
+
+1. Host `server/` anywhere that runs a Docker container and allows WebSockets. It listens on `PORT` (8080 by default). Run only one copy, since players on different copies can't meet
+2. Build with its address, such as `--dart-define=RELAY_URL=wss://your-server`
+
+To try it on your own network: `cd server && dart run bin/relay.dart`, then use `ws://<computer's address>:8080`.
+
 ## Releasing a new version
 
 1. Raise `version` in `pubspec.yaml`. The number after the `+` must go up every time
-2. Run `python3 tool/make_release.py "What is new in this version"`
+2. Run `RELAY_URL=wss://your-server python3 tool/make_release.py "What is new in this version"`
 3. On github.com/Mashrafi313/badminton, make a new release with a new tag such as `v1.4.0`, and attach `Badminton.apk` and `version.json` from `dist/release`
 
 Phones offer the update the next time the game opens. Always sign with the same key: Android refuses an update signed with another one. The key is `~/.android/debug.keystore`, so keep a backup of it.

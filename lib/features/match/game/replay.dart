@@ -11,6 +11,7 @@ class PlayerFrame {
     required this.turn,
     required this.isCharged,
     required this.pose,
+    this.spin = 0,
   });
 
   final double x;
@@ -18,6 +19,9 @@ class PlayerFrame {
 
   /// 1 faces the opponent and -1 faces away, for trick turns.
   final double turn;
+
+  /// Radians turned on the spot, for the 3D picture.
+  final double spin;
   final bool isCharged;
   final AthletePose pose;
 
@@ -27,6 +31,7 @@ class PlayerFrame {
     turn: turn,
     isCharged: isCharged,
     pose: pose.copy(),
+    spin: spin,
   );
 }
 

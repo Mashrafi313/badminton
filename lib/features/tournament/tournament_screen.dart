@@ -6,20 +6,21 @@ import 'package:flutter_screenutil/flutter_screenutil.dart';
 import '../../app/app_scope.dart';
 import '../../app/palette.dart';
 import '../../app/widgets.dart';
-import '../../core/catalog.dart';
 import '../../core/peer_link.dart';
 import '../../core/progress.dart';
 import '../bluetooth/lobby_screen.dart';
 import '../home/athlete_preview.dart';
-import '../match/domain/athlete.dart';
 import '../match/match_setup.dart';
 import '../match/ui/match_screen.dart';
+import 'history_screen.dart';
+import 'pro_tour_screen.dart';
 import 'tournament.dart';
 import 'tournament_progress.dart';
+import 'tournament_rewards.dart';
 import 'tournament_setup.dart';
 import 'trophy.dart';
 
-/// Shows the saved tournament, or the form to start one.
+/// Shows the saved tournament, or the ways to start one.
 class TournamentScreen extends StatelessWidget {
   const TournamentScreen({super.key});
 
@@ -34,16 +35,17 @@ class TournamentScreen extends StatelessWidget {
       latest: progress.current,
     );
     if (tournament == null) {
-      return PageFrame(
-        title: 'New tournament',
-        child: TournamentSetup(
-          onCreate: (created) =>
-              _save(progress, created.skipComputerMatches(Random())),
-        ),
-      );
+      return const _Start();
     }
     return PageFrame(
-      title: 'Tournament: ${tournament.difficulty.label}',
+      title: tournament.event == null
+          ? 'Tournament: ${tournament.difficulty.label}'
+          : tournament.name,
+      action: IconButton(
+        tooltip: 'Tournament history',
+        onPressed: () => Navigator.of(context).push(HistoryScreen.route()),
+        icon: const Icon(Icons.history_rounded),
+      ),
       child: Padding(
         padding: EdgeInsets.only(bottom: 16.h),
         child: Row(
@@ -116,16 +118,11 @@ class TournamentScreen extends StatelessWidget {
           )
           .skipComputerMatches(Random());
       _save(progress, updated);
-      if (updated.isOver && updated.champion.isPerson) {
-        progress.winTournament(
-          level: updated.difficulty.name,
-          prize: updated.prize,
-        );
-      }
+      if (updated.isOver) finishTournament(progress, updated, DateTime.now());
     }
 
     var usesTwoPhones = false;
-    if (right.isPerson && PhoneLink.isAvailable) {
+    if (right.isPerson && PeerRoute.available.isNotEmpty) {
       final choice = await showDialog<bool>(
         context: context,
         builder: (_) => const _PhoneChoice(),
@@ -140,29 +137,92 @@ class TournamentScreen extends StatelessWidget {
                 player: left.character,
                 friend: right.character,
                 points: tournament.matchPoints,
+                arena: tournament.arena,
                 onResult: record,
               ),
             )
           : MatchScreen.route(
               MatchSetup(
-                title: 'Tournament',
+                title: tournament.name,
                 leftName: left.character.name,
-                // Shop rackets only count against the computer.
+                // Shop items only count against the computer.
                 leftLook: right.isPerson
                     ? left.character.look
                     : progress.dressed(left.character),
-                leftStats: right.isPerson
-                    ? const AthleteStats()
-                    : progress.stats,
                 rightName: right.character.name,
                 rightLook: right.character.look,
-                arena: Arena.values[index % Arena.values.length],
+                arena: tournament.arena,
                 points: tournament.matchPoints,
-                aiSkill: right.isPerson ? null : tournament.difficulty.skill,
+                bestOf: tournament.bestOf,
+                aiSkill: right.isPerson ? null : tournament.skillOf(right),
                 moveAssist: progress.moveAssist,
               ),
               onResult: record,
             ),
+    );
+  }
+}
+
+/// Leads to the professional tour, the player's own tournaments and what was
+/// won before.
+class _Start extends StatelessWidget {
+  const _Start();
+
+  @override
+  Widget build(BuildContext context) {
+    final progress = AppScope.progressOf(context);
+    final navigator = Navigator.of(context);
+    void begin(Tournament created) {
+      TournamentScreen._save(progress, created.skipComputerMatches(Random()));
+      navigator.pop();
+    }
+
+    void open(Widget page) =>
+        navigator.push(MaterialPageRoute<void>(builder: (_) => page));
+
+    final won = progress.trophies.length;
+    return PageFrame(
+      title: 'Tournament',
+      child: Padding(
+        padding: EdgeInsets.only(bottom: 16.h),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 16.r,
+          children: [
+            Expanded(
+              child: BigChoice(
+                icon: Icons.public_rounded,
+                title: 'Pro tour',
+                subtitle: 'Real events and a world ranking',
+                onTap: () => open(ProTourScreen(onEnter: begin)),
+              ),
+            ),
+            Expanded(
+              child: BigChoice(
+                icon: Icons.groups_rounded,
+                title: 'Your own',
+                subtitle: 'Choose the players and rules',
+                onTap: () => open(
+                  PageFrame(
+                    title: 'New tournament',
+                    child: TournamentSetup(onCreate: begin),
+                  ),
+                ),
+              ),
+            ),
+            Expanded(
+              child: BigChoice(
+                icon: Icons.emoji_events_rounded,
+                title: 'History',
+                subtitle: won == 1
+                    ? '1 tournament won'
+                    : '$won tournaments won',
+                onTap: () => navigator.push(HistoryScreen.route()),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -186,7 +246,7 @@ class _PhoneChoice extends StatelessWidget {
               child: BigChoice(
                 icon: Icons.phonelink_rounded,
                 title: 'Two phones',
-                subtitle: 'Connect by Wi-Fi or Bluetooth',
+                subtitle: 'Each player on their own phone',
                 onTap: () => Navigator.of(context).pop(true),
               ),
             ),
@@ -236,10 +296,12 @@ class _NextMatch extends StatelessWidget {
             overflow: TextOverflow.ellipsis,
             style: TextStyle(fontSize: 17.sp, fontWeight: FontWeight.w900),
           ),
-          Text(
-            tournament.entrants[entrant].isPerson ? 'Person' : 'Computer',
-            style: const TextStyle(color: Palette.muted),
-          ),
+          Text(switch (tournament.entrants[entrant]) {
+            Entrant(:final seed?) => 'Seed $seed',
+            _ when tournament.event != null => 'Unseeded',
+            Entrant(isPerson: true) => 'Person',
+            _ => 'Computer',
+          }, style: const TextStyle(color: Palette.muted)),
         ],
       ),
     );
@@ -319,6 +381,13 @@ class _Champion extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final champion = tournament.champion;
+    // Only one person enters a professional event.
+    final reward = tournament.event == null
+        ? null
+        : Reward.of(
+            tournament,
+            tournament.entrants.indexWhere((e) => e.isPerson),
+          );
     return Column(
       children: [
         Text(
@@ -333,23 +402,43 @@ class _Champion extends StatelessWidget {
             children: [
               Expanded(child: AthletePreview(look: champion.character.look)),
               Expanded(
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  spacing: 6.h,
-                  children: [
-                    TweenAnimationBuilder<double>(
-                      tween: Tween(begin: 0, end: 1),
-                      duration: const Duration(milliseconds: 900),
-                      curve: Curves.elasticOut,
-                      builder: (_, scale, child) =>
-                          Transform.scale(scale: scale, child: child),
-                      child: Trophy(tournament.difficulty, size: 96.r),
-                    ),
-                    if (champion.isPerson) ...[
-                      const Text('Prize money'),
-                      CoinCount(tournament.prize, prefix: '+'),
+                // Shrinks to fit on small phones.
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Column(
+                    spacing: 6.h,
+                    children: [
+                      TweenAnimationBuilder<double>(
+                        tween: Tween(begin: 0, end: 1),
+                        duration: const Duration(milliseconds: 900),
+                        curve: Curves.elasticOut,
+                        builder: (_, scale, child) =>
+                            Transform.scale(scale: scale, child: child),
+                        child: Trophy(tournament.difficulty, size: 96.r),
+                      ),
+                      if (reward != null && !reward.isChampion)
+                        Text(
+                          'You reached the ${reward.reached.label}',
+                          textAlign: TextAlign.center,
+                        ),
+                      if (champion.isPerson || (reward?.coins ?? 0) > 0) ...[
+                        const Text('Prize money'),
+                        CoinCount(
+                          reward?.coins ?? tournament.prize,
+                          prefix: '+',
+                        ),
+                      ],
+                      if (reward != null)
+                        Text(
+                          '${reward.rankingPoints} ranking points',
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w800,
+                            color: Palette.lime,
+                          ),
+                        ),
                     ],
-                  ],
+                  ),
                 ),
               ),
             ],

@@ -372,7 +372,9 @@ class AthleteAnimator {
 
     pose
       ..racketArm = ArmPose.lerp(pose.racketArm, racket, _ease(dt, rate))
-      ..offArm = ArmPose.lerp(pose.offArm, off, _ease(dt, 20));
+      ..offArm = ArmPose.lerp(pose.offArm, off, _ease(dt, 20))
+      ..reachAcross +=
+          ((_isServing ? 1 : 0) - pose.reachAcross) * _ease(dt, 14);
 
     final isFast = isSwinging || _strokeAge < _followTime * 1.4;
     final trail = pose.racketTrail;

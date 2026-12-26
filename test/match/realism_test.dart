@@ -68,7 +68,7 @@ void main() {
         ..lastHitter = Side.left
         ..shuttle.y = 400;
       for (var i = 0; i < 600; i++) {
-        engine.leftCommand.move = i ~/ 40 % 2 == 0 ? 1 : -1;
+        engine.leftCommand.move = i ~/ 60 % 2 == 0 ? 1 : -1;
         engine.update(1 / 60);
       }
       final tired = engine.left.stamina;

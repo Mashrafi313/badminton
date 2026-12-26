@@ -82,7 +82,7 @@ class AiController {
     }
     _moveTo(command, me, _targetX);
 
-    if (_jumpSmash && _timeToContact < 0.3 && !me.airborne) {
+    if (_jumpSmash && _timeToContact < 0.36 && !me.airborne) {
       command.jump = true;
       _jumpSmash = false;
     }
@@ -102,7 +102,6 @@ class AiController {
 
     final wantsJump = skill > 0.3 && _random.nextDouble() < _lerp(0, 0.6);
     final error = (_random.nextDouble() * 2 - 1) * _lerp(0.55, 0.08);
-    final speed = me.topSpeed;
     final probe = shuttle.copy();
     const step = 1 / 60;
     for (double t = step; probe.y > 0.5 && t < 6; t += step) {
@@ -112,7 +111,7 @@ class AiController {
       final normal = probe.y < 2.3;
       if (!(wantsJump && high) && !normal) continue;
       final stand = probe.x - side.facing * 0.4;
-      if ((stand - me.x).abs() / speed + 0.08 > t) continue;
+      if (me.timeToRun((stand - me.x).abs()) * 0.9 > t) continue;
       _targetX = stand + error;
       _timeToContact = t;
       _jumpSmash = high;
@@ -144,6 +143,6 @@ class AiController {
 
   void _moveTo(PlayerCommand command, Athlete me, double x) {
     final gap = x - me.x;
-    command.move = gap.abs() < 0.06 ? 0 : (gap * 5).clamp(-1.0, 1.0);
+    command.move = gap.abs() < 0.06 ? 0 : me.moveTowards(gap);
   }
 }

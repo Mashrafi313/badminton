@@ -5,6 +5,7 @@ import '../../../app/app_scope.dart';
 import '../../../app/palette.dart';
 import '../../../app/widgets.dart';
 import '../../bluetooth/peer_match.dart';
+import '../../shop/racket_care.dart';
 import '../domain/match_engine.dart';
 import '../match_setup.dart';
 
@@ -152,6 +153,46 @@ class _Toggle extends StatelessWidget {
   );
 }
 
+/// Shown before a match when the racket has worn out.
+class WornRacketOverlay extends StatelessWidget {
+  const WornRacketOverlay({
+    required this.onRepaired,
+    required this.onPlay,
+    super.key,
+  });
+
+  final VoidCallback onRepaired;
+  final VoidCallback onPlay;
+
+  @override
+  Widget build(BuildContext context) => _Panel(
+    children: [
+      const _Title('Your racket is worn out'),
+      Text(
+        'Shots are weaker and harder to aim until you repair it.',
+        textAlign: TextAlign.center,
+        style: TextStyle(fontSize: 16.sp, color: Palette.muted),
+      ),
+      Wrap(
+        alignment: WrapAlignment.center,
+        spacing: 10.r,
+        runSpacing: 10.h,
+        children: [
+          RepairButton(
+            racket: AppScope.progressOf(context).racket,
+            onRepaired: onRepaired,
+          ),
+          PillButton(
+            label: 'Play anyway',
+            color: Palette.panelLight,
+            onPressed: onPlay,
+          ),
+        ],
+      ),
+    ],
+  );
+}
+
 class TutorialOverlay extends StatelessWidget {
   const TutorialOverlay({required this.onDone, super.key});
 
@@ -250,8 +291,52 @@ class _Tip extends StatelessWidget {
   );
 }
 
+/// The score of each game, such as 7–4  5–7  7–3.
+String _listGames(List<(int, int)> games) =>
+    [for (final (left, right) in games) '$left–$right'].join('   ');
+
+/// Shown between the games of a longer match.
+class IntervalOverlay extends StatelessWidget {
+  const IntervalOverlay({
+    required this.setup,
+    required this.games,
+    required this.onNext,
+    super.key,
+  });
+
+  final MatchSetup setup;
+  final List<(int, int)> games;
+  final VoidCallback onNext;
+
+  @override
+  Widget build(BuildContext context) {
+    final (left, right) = games.last;
+    final winner = left > right ? setup.leftName : setup.rightName;
+    return _Panel(
+      children: [
+        _Title('Game ${games.length} to $winner'),
+        Text(
+          _listGames(games),
+          style: TextStyle(fontSize: 36.sp, fontWeight: FontWeight.w900),
+        ),
+        Text(
+          'First to win ${setup.gamesToWin} games wins the match',
+          textAlign: TextAlign.center,
+          style: TextStyle(fontSize: 16.sp, color: Palette.muted),
+        ),
+        PillButton(
+          label: 'Play game ${games.length + 1}',
+          icon: Icons.play_arrow_rounded,
+          onPressed: onNext,
+        ),
+      ],
+    );
+  }
+}
+
 class ResultOverlay extends StatelessWidget {
   const ResultOverlay({
+    required this.games,
     required this.setup,
     required this.engine,
     required this.result,
@@ -262,6 +347,8 @@ class ResultOverlay extends StatelessWidget {
     super.key,
   });
 
+  /// The score of every game played.
+  final List<(int, int)> games;
   final MatchSetup setup;
   final MatchEngine engine;
   final MatchResult result;
@@ -293,6 +380,8 @@ class ResultOverlay extends StatelessWidget {
         Text(
           endless
               ? '${engine.endlessScore}'
+              : games.length > 1
+              ? _listGames(games)
               : '${engine.score.left} : ${engine.score.right}',
           style: TextStyle(fontSize: 44.sp, fontWeight: FontWeight.w900),
         ),
@@ -313,6 +402,7 @@ class ResultOverlay extends StatelessWidget {
             if (result.coins > 0) CoinCount(result.coins, prefix: '+'),
           ],
         ),
+        if (!setup.isTwoPlayer) const RacketNotice(warnsEarly: true),
         Wrap(
           alignment: WrapAlignment.center,
           spacing: 10.r,

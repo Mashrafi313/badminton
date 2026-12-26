@@ -9,8 +9,24 @@ class ShotPlanner {
 
   final math.Random _random;
 
-  static const double _smashSpeed = 28;
-  static const double _superSmashSpeed = 40;
+  /// How fast the racket head moves.
+  static const double _smashSwing = 19;
+  static const double _superSmashSwing = 27;
+
+  /// The share of speed that well hit strings give back.
+  static const double _stringBounce = 0.4;
+
+  /// A heavy racket hardly slows down when it meets a five gram shuttle, so
+  /// the shuttle leaves with the racket's speed plus what the strings return.
+  static double speedOffStrings(
+    double swing, {
+    double incoming = 0,
+    double quality = 1,
+  }) {
+    // Away from the sweet spot the strings give back less.
+    final bounce = _stringBounce * (0.55 + 0.45 * quality);
+    return swing + bounce * (swing + incoming);
+  }
 
   static const List<double> _anyAngle = [
     4,
@@ -61,9 +77,11 @@ class ShotPlanner {
       Stroke.smash => _smash(
         from,
         side,
-        (superSmash ? _superSmashSpeed : _smashSpeed) *
-            power *
-            (0.82 + 0.18 * quality),
+        speedOffStrings(
+          (superSmash ? _superSmashSwing : _smashSwing) * power,
+          incoming: incoming,
+          quality: quality,
+        ),
         depth(3.9, 0.9, 2.4),
       ),
       Stroke.drive => _drive(from, side, depth(4.3, 0.6, 1.3)),

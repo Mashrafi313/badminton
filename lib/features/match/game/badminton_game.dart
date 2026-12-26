@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flame/components.dart';
@@ -10,11 +11,13 @@ import '../../../core/catalog.dart';
 import '../../../core/commentary.dart';
 import '../../../core/game_audio.dart';
 import '../../bluetooth/peer_match.dart';
+import '../domain/athlete.dart';
 import '../domain/ai_controller.dart';
 import '../domain/court.dart';
 import '../domain/match_engine.dart';
 import '../domain/match_event.dart';
 import '../match_setup.dart';
+import '../scene/match_scene.dart';
 import 'court_view.dart';
 import 'effects.dart';
 import 'match_camera.dart';
@@ -46,11 +49,17 @@ class BadmintonGame extends FlameGame {
     required this.hapticsOn,
     required this.onFinished,
     required bool Function() commentaryOn,
+    this.shuttleColor = const Color(0xFFFFFFFF),
+    AthleteStats leftStats = const AthleteStats(),
+    AthleteStats rightStats = const AthleteStats(),
     this.peer,
+    this.is3D = true,
+    this.gamesWon = const (0, 0),
   }) : engine = MatchEngine(
          mode: setup.mode,
          pointsToWin: setup.points,
-         leftStats: setup.leftStats,
+         leftStats: leftStats,
+         rightStats: rightStats,
          rightAi: setup.aiSkill == null
              ? null
              : AiController(side: Side.right, skill: setup.aiSkill!),
@@ -73,14 +82,27 @@ class BadmintonGame extends FlameGame {
   /// The other phone, in a two-phone match.
   final PeerMatch? peer;
   final MatchEngine engine;
+
+  /// Games won so far by the left and right player.
+  final (int, int) gamesWon;
+
+  /// Whether to show the match in 3D when the phone can.
+  final bool is3D;
   late final ValueNotifier<HudData> hud;
   final Commentator _commentator;
 
   CourtView _view = CourtView(const Size(800, 380));
   final math.Random _random = math.Random();
-  late final EffectsComponent _effects = EffectsComponent(() => _view);
+  late final EffectsComponent _effects = EffectsComponent(
+    () => _scene?.camera.view ?? _view,
+  );
+  final Color shuttleColor;
   late final NetComponent _net = NetComponent(() => _view);
-  late final ShuttleComponent _shuttle = ShuttleComponent(() => _view, engine);
+  late final ShuttleComponent _shuttle = ShuttleComponent(
+    () => _view,
+    engine,
+    color: shuttleColor,
+  );
   final MatchCamera _camera = MatchCamera();
   final Replay _replay = Replay();
   late final Map<Side, PlayerComponent> _players = {
@@ -94,7 +116,14 @@ class BadmintonGame extends FlameGame {
         onSound: (sound, volume) => audio.play(sound, volume: volume),
       ),
   };
-  late final _Stage _stage = _Stage((canvas) => _camera.apply(canvas, _view));
+  late final _FlatPicture _flat = _FlatPicture(
+    (canvas) => _camera.apply(canvas, _view),
+  );
+  late final _Picture3D _solid = _Picture3D(_render3D);
+
+  /// Null until the 3D picture is ready, or for good if the phone can't.
+  MatchScene? _scene;
+  bool _isGone = false;
 
   /// Keeps the court on screen but still, such as behind the tutorial.
   bool frozen = false;
@@ -104,6 +133,9 @@ class BadmintonGame extends FlameGame {
   double _slowTimer = 0;
   double _slowRate = 1;
   double _shake = 0;
+
+  /// How fast the shuttle was going before anything happened to it.
+  double _speedBefore = 0;
 
   /// Seconds until the replay of the last point, or null without one.
   double? _replayIn;
@@ -116,7 +148,7 @@ class BadmintonGame extends FlameGame {
   @override
   Future<void> onLoad() async {
     CourtView view() => _view;
-    _stage.addAll([
+    _flat.addAll([
       ArenaComponent(view, setup.arena),
       LandingMarker(view, engine, {
         Side.left,
@@ -125,9 +157,9 @@ class BadmintonGame extends FlameGame {
       _net,
       ..._players.values,
       _shuttle,
-      _effects,
     ]);
-    addAll([_stage, VignetteComponent(view)]);
+    addAll([_flat, _solid, _effects, VignetteComponent(view)]);
+    if (is3D) unawaited(_load3D());
   }
 
   @override
@@ -138,7 +170,10 @@ class BadmintonGame extends FlameGame {
 
   @override
   void update(double dt) {
-    if (frozen) return super.update(0);
+    if (frozen) {
+      super.update(0);
+      return _show3D(0);
+    }
     if (_replay.isPlaying) return _showReplay(dt);
     _commentator.update(dt);
     var rate = 1.0;
@@ -146,24 +181,82 @@ class BadmintonGame extends FlameGame {
       _slowTimer -= dt;
       rate = _slowRate;
     }
+    _speedBefore = engine.shuttle.vx;
     _advance(dt * rate).forEach(_react);
     super.update(dt * rate);
     _camera.follow(engine, _view, dt);
+    _scene?.camera.follow(engine, dt);
     _murmur(dt);
     _record(dt * rate);
 
     _shake = math.max(0, _shake - dt * 3.2);
     final reach = _shake * _shake * 12;
-    _stage.offset = Offset(
+    final shake = Offset(
       (_random.nextDouble() * 2 - 1) * reach,
       (_random.nextDouble() * 2 - 1) * reach,
     );
+    _flat.offset = shake;
+    _scene?.camera.shake = shake / _view.scale;
     if (engine.phase == MatchPhase.serving) {
       _shuttle
         ..heat = 0
         ..isTrick = false;
     }
+    _show3D(dt * rate);
     hud.value = _readHud();
+  }
+
+  Future<void> _load3D() async {
+    final scene = await MatchScene.load(
+      arena: setup.arena,
+      left: setup.leftLook,
+      right: setup.rightLook,
+      shuttleColor: shuttleColor,
+    );
+    if (_isGone) return scene?.dispose();
+    _scene = scene;
+    _flat.isHidden = scene != null;
+    _show3D(0);
+  }
+
+  void _show3D(double dt) {
+    final left = _players[Side.left]!;
+    final right = _players[Side.right]!;
+    _scene?.show(
+      left: left.replay ?? left.frame,
+      right: right.replay ?? right.frame,
+      shuttle: _shuttle.replay ?? _shuttle.frame,
+      landing: _landingSpot,
+      excitement: engine.phase == MatchPhase.pointOver
+          ? math.max(0.5, _excitement)
+          : _excitement * 0.25,
+      dt: dt,
+    );
+  }
+
+  /// Shown only to people, and only on the side they have to cover.
+  LandingSpot? get _landingSpot {
+    final x = engine.landingX;
+    final receiver = engine.lastHitter?.opponent;
+    if (x == null || receiver == null || _replay.isPlaying) return null;
+    if (engine.phase != MatchPhase.rally || x * receiver.sign < 0) return null;
+    if (receiver == Side.right && !setup.isTwoPlayer) return null;
+    return (x: x, isIn: x.abs() <= Court.halfLength);
+  }
+
+  void _render3D(Canvas canvas) {
+    final scene = _scene;
+    if (scene == null) return;
+    scene.render(
+      canvas,
+      _view.size,
+      PlatformDispatcher.instance.views.first.devicePixelRatio,
+    );
+    final view = scene.camera.view;
+    _shuttle.paintTrail(canvas, view);
+    for (final player in _players.values) {
+      player.paintSwing(canvas, view);
+    }
   }
 
   bool get _isIndoors => setup.arena == Arena.hall;
@@ -215,8 +308,10 @@ class BadmintonGame extends FlameGame {
     if (frame != null) {
       final at = frame.shuttle.position;
       _camera.followReplay(at.dx, at.dy, _view, dt);
+      _scene?.camera.followReplay(at.dx, at.dy, dt);
     }
     super.update(dt);
+    _show3D(dt);
     hud.value = _readHud();
   }
 
@@ -278,6 +373,7 @@ class BadmintonGame extends FlameGame {
       case NetEvent(:final y):
         audio.play(Sfx.net);
         _net.shake();
+        _scene?.hitNet(y, _speedBefore * 0.6);
         _effects.burst(0, y, const [Color(0xFFFFFFFF)], 6, 1.2);
       case PointEvent():
         _onPoint(event);
@@ -285,13 +381,18 @@ class BadmintonGame extends FlameGame {
         final won = setup.isTwoPlayer || engine.winner == Side.left;
         audio.play(won ? Sfx.win : Sfx.lose);
         if (won) _effects.confetti();
-        _commentator.say(
-          setup.isTwoPlayer
-              ? Cue.gameOver
-              : won
-              ? Cue.won
-              : Cue.lost,
-        );
+        final (left, right) = gamesWon;
+        final before = engine.winner == Side.left ? left : right;
+        // "You won" has to wait for the last game.
+        if (before + 1 == setup.gamesToWin) {
+          _commentator.say(
+            setup.isTwoPlayer
+                ? Cue.gameOver
+                : won
+                ? Cue.won
+                : Cue.lost,
+          );
+        }
         onFinished();
     }
   }
@@ -419,7 +520,7 @@ class BadmintonGame extends FlameGame {
   void _commentOnPoint(PointEvent point) {
     final score = engine.score;
     if (setup.mode != MatchMode.endless) {
-      if (Side.values.any(score.isMatchPoint)) {
+      if (Side.values.any(_isMatchPoint)) {
         return _commentator.say(Cue.matchPoint);
       }
       if (score.left == score.right && score.left >= 3) {
@@ -434,6 +535,13 @@ class BadmintonGame extends FlameGame {
             ? Cue.goodPoint
             : Cue.lostPoint,
     });
+  }
+
+  /// One more point would win the match and not just this game.
+  bool _isMatchPoint(Side side) {
+    final (left, right) = gamesWon;
+    final won = side == Side.left ? left : right;
+    return won + 1 == setup.gamesToWin && engine.score.isMatchPoint(side);
   }
 
   void _onPoint(PointEvent point) {
@@ -476,7 +584,8 @@ class BadmintonGame extends FlameGame {
         ? 'Point to $name'
         : reason;
     for (final side in Side.values) {
-      if (engine.score.isMatchPoint(side)) return '$who  Match point';
+      if (_isMatchPoint(side)) return '$who  Match point';
+      if (engine.score.isMatchPoint(side)) return '$who  Game point';
     }
     return who;
   }
@@ -487,25 +596,41 @@ class BadmintonGame extends FlameGame {
 
   @override
   void onRemove() {
+    _isGone = true;
+    _scene?.dispose();
+    _scene = null;
     audio.setCrowd(0);
     hud.dispose();
     super.onRemove();
   }
 }
 
-/// Holds the whole scene so that the camera moves everything together.
-class _Stage extends Component {
-  _Stage(this._aim);
+/// The 2D match, for phones that can't show it in 3D. Its camera moves
+/// everything together.
+class _FlatPicture extends Component {
+  _FlatPicture(this._aim);
 
   final void Function(Canvas canvas) _aim;
   Offset offset = Offset.zero;
+  bool isHidden = false;
 
   @override
   void renderTree(Canvas canvas) {
+    if (isHidden) return;
     canvas.save();
     canvas.translate(offset.dx, offset.dy);
     _aim(canvas);
     super.renderTree(canvas);
     canvas.restore();
   }
+}
+
+/// Draws the 3D match below the sparks and words.
+class _Picture3D extends Component {
+  _Picture3D(this._draw) : super(priority: 1);
+
+  final void Function(Canvas canvas) _draw;
+
+  @override
+  void render(Canvas canvas) => _draw(canvas);
 }

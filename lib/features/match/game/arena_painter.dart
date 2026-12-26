@@ -48,6 +48,14 @@ void paintArena(
       _city(canvas, view, backdrop, random);
     case Arena.village:
       _village(canvas, view, backdrop, random);
+    case Arena.teaGarden:
+      _teaGarden(canvas, view, backdrop, random);
+    case Arena.forest:
+      _forest(canvas, view, backdrop, random);
+    case Arena.waterfall:
+      _waterfall(canvas, view, backdrop, random);
+    case Arena.snow:
+      _snow(canvas, view, backdrop, random);
   }
   canvas.restore();
 
@@ -56,6 +64,10 @@ void paintArena(
     Arena.beach => (0xFFF6D69A, 0xFFDDAE6B, 0xFFEFC27E, 0xFFE3B06A),
     Arena.city => (0xFF2A2F55, 0xFF171A36, 0xFF3A56C5, 0xFF2B3F9A),
     Arena.village => (0xFFC99B63, 0xFFA06F3E, 0xFFB37F4A, 0xFFBE8D56),
+    Arena.teaGarden => (0xFF7FAF4F, 0xFF55803A, 0xFFB97F4A, 0xFFA9713F),
+    Arena.forest => (0xFF67833F, 0xFF43592C, 0xFF8F7049, 0xFF7C6240),
+    Arena.waterfall => (0xFF6B9F55, 0xFF477640, 0xFF4F8F97, 0xFF6F8088),
+    Arena.snow => (0xFFF3F8FD, 0xFFC4D9EA, 0xFF3F82BA, 0xFFA5C8E2),
   };
   final floor = Rect.fromLTRB(
     -20 - margin.left,
@@ -93,6 +105,10 @@ void _light(Canvas canvas, CourtView view, Rect floor, Arena arena) {
     Arena.beach => (0x26FFE2A8, 0x33FFB56B, 0x33402010),
     Arena.city => (0x3059C8FF, 0x4DFF4FB0, 0x73000010),
     Arena.village => (0x26FFF3C4, 0x1FFFFFFF, 0x33301800),
+    Arena.teaGarden => (0x26FFF3C4, 0x1FFFFFFF, 0x33182800),
+    Arena.forest => (0x30FFF0B0, 0x1FFFFFFF, 0x4D0A1A08),
+    Arena.waterfall => (0x26E8FBFF, 0x40D8F6FF, 0x33082018),
+    Arena.snow => (0x26FFFFFF, 0x40FFFFFF, 0x26103050),
   };
   canvas
     ..save()
@@ -659,4 +675,319 @@ void _bulbs(Canvas canvas, Rect area, double s) {
       );
     }
   }
+}
+
+/// A soft hill or cliff top, [tall] above the bottom of [area].
+void _hill(
+  Canvas canvas,
+  Rect area,
+  double center,
+  double wide,
+  double tall,
+  Color color,
+) => canvas.drawOval(
+  Rect.fromCenter(
+    center: Offset(center, area.bottom),
+    width: wide * 2,
+    height: tall * 2,
+  ),
+  Paint()..color = color,
+);
+
+void _teaGarden(Canvas canvas, CourtView view, Rect area, math.Random random) {
+  final s = view.scale;
+  final w = area.width;
+  canvas
+    ..save()
+    ..clipRect(area)
+    ..drawRect(
+      area,
+      _gradient(area, const [Color(0xFF6BB2DF), Color(0xFFFFF3D6)]),
+    );
+  _hill(canvas, area, w * 0.2, s * 5, s * 3.6, const Color(0xFF9DCAB4));
+  _hill(canvas, area, w * 0.75, s * 6, s * 4.1, const Color(0xFF86B79A));
+  // Rows of clipped tea, the far ones smaller and paler.
+  const rows = 8;
+  for (var row = 0; row < rows; row++) {
+    final near = row / (rows - 1);
+    final y = area.bottom - s * (2.3 - near * 2.15);
+    final size = s * (0.2 + near * 0.2);
+    canvas.drawRect(
+      Rect.fromLTRB(area.left, y, area.right, area.bottom),
+      Paint()..color = const Color(0xFF7F6238),
+    );
+    final green = Color.lerp(
+      const Color(0xFF86BE4E),
+      const Color(0xFF3F8F3A),
+      near,
+    )!;
+    for (
+      var x = area.left + (row.isEven ? 0 : size);
+      x < area.right + size;
+      x += size * 1.7
+    ) {
+      canvas.drawOval(
+        Rect.fromCenter(
+          center: Offset(x, y),
+          width: size * 2.1,
+          height: size * 1.2,
+        ),
+        Paint()
+          ..color = Color.lerp(
+            green,
+            const Color(0xFF2F7A35),
+            random.nextDouble() * 0.4,
+          )!,
+      );
+    }
+  }
+  for (final (x, size) in const [(0.1, 1.0), (0.36, 0.7), (0.9, 1.1)]) {
+    _roundTree(canvas, Offset(w * x, area.bottom), s * size);
+  }
+  canvas.restore();
+}
+
+void _roundTree(Canvas canvas, Offset base, double s) {
+  canvas.drawLine(
+    base,
+    base + Offset(0, -s * 1.7),
+    Paint()
+      ..color = const Color(0xFF7A5330)
+      ..strokeWidth = s * 0.2,
+  );
+  for (final (x, y, dark) in const [
+    (-0.5, 1.8, true),
+    (0.5, 1.85, true),
+    (0.0, 2.3, false),
+  ]) {
+    canvas.drawCircle(
+      base + Offset(x * s, -y * s),
+      s * 0.68,
+      Paint()..color = dark ? const Color(0xFF3E8A3F) : const Color(0xFF63A347),
+    );
+  }
+}
+
+void _pine(
+  Canvas canvas,
+  Offset base,
+  double s,
+  Color color, {
+  bool isSnowy = false,
+}) {
+  canvas.drawLine(
+    base,
+    base + Offset(0, -s * 0.6),
+    Paint()
+      ..color = const Color(0xFF5E422B)
+      ..strokeWidth = s * 0.16,
+  );
+  void layer(double low, double wide, double high, Color fill) =>
+      canvas.drawPath(
+        Path()..addPolygon([
+          base + Offset(-wide * s, -low * s),
+          base + Offset(0, -high * s),
+          base + Offset(wide * s, -low * s),
+        ], true),
+        Paint()..color = fill,
+      );
+  for (var i = 0; i < 4; i++) {
+    final low = 0.4 + i * 0.52;
+    final wide = 0.78 - i * 0.16;
+    layer(low, wide, low + 0.95, color);
+    if (isSnowy) {
+      layer(low + 0.42, wide * 0.56, low + 0.97, const Color(0xFFF7FBFF));
+    }
+  }
+}
+
+void _forest(Canvas canvas, CourtView view, Rect area, math.Random random) {
+  final s = view.scale;
+  canvas
+    ..save()
+    ..clipRect(area)
+    ..drawRect(
+      area,
+      _gradient(area, const [Color(0xFF5FA6B5), Color(0xFFFFF0C2)]),
+    );
+  for (final (size, color) in const [
+    (1.7, Color(0xFF8DB8A0)),
+    (1.4, Color(0xFF548A68)),
+    (1.05, Color(0xFF2C6442)),
+  ]) {
+    for (
+      var x = area.left;
+      x < area.right + s;
+      x += s * (0.6 + random.nextDouble() * 0.5)
+    ) {
+      final tall = s * size * (0.85 + random.nextDouble() * 0.35);
+      _pine(canvas, Offset(x, area.bottom), tall, color);
+    }
+  }
+  // Bushes hide the gaps between the trunks.
+  for (var x = area.left; x < area.right + s; x += s * 0.4) {
+    canvas.drawCircle(
+      Offset(x, area.bottom),
+      s * (0.3 + random.nextDouble() * 0.15),
+      Paint()..color = const Color(0xFF2C5A36),
+    );
+  }
+  // Sunlight falling between the trees.
+  for (final x in const [0.22, 0.5, 0.74]) {
+    canvas.drawPath(
+      Path()..addPolygon([
+        Offset(area.width * x, area.top),
+        Offset(area.width * x + s * 0.7, area.top),
+        Offset(area.width * x - s * 0.6, area.bottom),
+        Offset(area.width * x - s * 2.2, area.bottom),
+      ], true),
+      _gradient(area, const [Color(0x47FFF3C0), Color(0x00FFF3C0)]),
+    );
+  }
+  canvas.restore();
+}
+
+void _waterfall(Canvas canvas, CourtView view, Rect area, math.Random random) {
+  final s = view.scale;
+  final w = area.width;
+  canvas
+    ..save()
+    ..clipRect(area)
+    ..drawRect(
+      area,
+      _gradient(area, const [Color(0xFF55A6DA), Color(0xFFE6F7F4)]),
+    );
+  final top = area.bottom - s * 3.3;
+  for (var x = area.left; x < area.right; x += s * 0.7) {
+    final y = top + s * (random.nextDouble() * 0.5 - 0.3);
+    canvas
+      ..drawRect(
+        Rect.fromLTRB(x, y, x + s * 0.72, area.bottom),
+        Paint()
+          ..color = Color.lerp(
+            const Color(0xFF6D7672),
+            const Color(0xFF4E5856),
+            random.nextDouble(),
+          )!,
+      )
+      ..drawOval(
+        Rect.fromCenter(
+          center: Offset(x + s * 0.35, y),
+          width: s * 1.1,
+          height: s * 0.5,
+        ),
+        Paint()..color = const Color(0xFF4F9B45),
+      );
+  }
+  final fall = Rect.fromLTRB(w * 0.5 - s, top, w * 0.5 + s, area.bottom);
+  canvas.drawRect(
+    fall,
+    _gradient(fall, const [Color(0xFF8FD3EC), Color(0xFFF1FCFF)]),
+  );
+  for (var i = 0; i < 16; i++) {
+    final x = fall.left + random.nextDouble() * fall.width;
+    canvas.drawLine(
+      Offset(x, fall.top),
+      Offset(x, fall.bottom),
+      Paint()
+        ..color = const Color(0x99FFFFFF)
+        ..strokeWidth = s * (0.02 + random.nextDouble() * 0.05),
+    );
+  }
+  final pool = Rect.fromLTRB(
+    area.left,
+    area.bottom - s * 0.45,
+    area.right,
+    area.bottom,
+  );
+  canvas.drawRect(
+    pool,
+    _gradient(pool, const [Color(0xFF8AD8E3), Color(0xFF2E93A8)]),
+  );
+  for (var i = 0; i < 14; i++) {
+    canvas.drawCircle(
+      Offset(
+        w * 0.5 + (random.nextDouble() - 0.5) * s * 2.8,
+        pool.top + random.nextDouble() * s * 0.12,
+      ),
+      s * (0.1 + random.nextDouble() * 0.15),
+      Paint()..color = const Color(0xD9FFFFFF),
+    );
+  }
+  const trunk = Color(0xFF7A5B3C);
+  const leaf = Color(0xFF2F7A3E);
+  _palm(
+    canvas,
+    Offset(w * 0.08, area.bottom),
+    s,
+    0.8,
+    trunk: trunk,
+    leaf: leaf,
+  );
+  _palm(
+    canvas,
+    Offset(w * 0.92, area.bottom),
+    s * 1.05,
+    -0.8,
+    trunk: trunk,
+    leaf: leaf,
+  );
+  canvas.restore();
+}
+
+void _snow(Canvas canvas, CourtView view, Rect area, math.Random random) {
+  final s = view.scale;
+  final w = area.width;
+  canvas
+    ..save()
+    ..clipRect(area)
+    ..drawRect(
+      area,
+      _gradient(area, const [Color(0xFF5B9BD6), Color(0xFFFFE9D6)]),
+    );
+  for (final (x, wide, tall) in const [
+    (0.08, 2.6, 3.0),
+    (0.62, 2.7, 3.2),
+    (0.32, 3.0, 3.9),
+    (0.9, 3.0, 4.1),
+  ]) {
+    final peak = Offset(w * x, area.bottom - tall * s);
+    Offset down(double side, double part) =>
+        peak + Offset(side * wide * s * part, tall * s * part);
+    canvas
+      ..drawPath(
+        Path()..addPolygon([down(-1, 1), peak, down(1, 1)], true),
+        Paint()..color = const Color(0xFF7890AE),
+      )
+      ..drawPath(
+        Path()..addPolygon([
+          down(-1, 0.45),
+          peak,
+          down(1, 0.45),
+          down(0.5, 0.36),
+          down(0.12, 0.5),
+          down(-0.4, 0.37),
+        ], true),
+        Paint()..color = const Color(0xFFFAFDFF),
+      );
+  }
+  _hill(canvas, area, w * 0.25, s * 5, s * 1.1, const Color(0xFFDCE9F5));
+  _hill(canvas, area, w * 0.8, s * 6, s * 1.3, const Color(0xFFE6F0F9));
+  for (var x = area.left; x < area.right + s; x += s * 1.25) {
+    _pine(
+      canvas,
+      Offset(x + random.nextDouble() * s * 0.5, area.bottom),
+      s * (0.7 + random.nextDouble() * 0.4),
+      const Color(0xFF2F6B52),
+      isSnowy: true,
+    );
+  }
+  for (var i = 0; i < 90; i++) {
+    canvas.drawCircle(
+      Offset(random.nextDouble() * w, random.nextDouble() * area.height),
+      s * (0.012 + random.nextDouble() * 0.02),
+      Paint()..color = const Color(0xCCFFFFFF),
+    );
+  }
+  canvas.restore();
 }

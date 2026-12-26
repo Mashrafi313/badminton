@@ -1,10 +1,13 @@
 """Builds the files for a GitHub release: Badminton.apk and version.json.
 
-Usage: python3 tool/make_release.py "What is new in this version"
+Usage: RELAY_URL=wss://your-server python3 tool/make_release.py "What is new"
+
+Without RELAY_URL the game has no internet play.
 """
 
 import hashlib
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -30,7 +33,10 @@ def main() -> None:
     if previous.exists() and json.loads(previous.read_text())["build"] > int(build):
         sys.exit("Raise the version in pubspec.yaml first.")
 
-    subprocess.run([FLUTTER, "build", "apk", "--release",
+    relay = os.environ.get("RELAY_URL", "")
+    if not relay:
+        print("RELAY_URL is not set, so this version has no internet play.")
+    subprocess.run([FLUTTER, "build", "apk", "--release", f"--dart-define=RELAY_URL={relay}",
                     "--target-platform", "android-arm,android-arm64"], cwd=ROOT, check=True)
     apk = ROOT / "build/app/outputs/flutter-apk/app-release.apk"
     signer = max(BUILD_TOOLS.glob("*/apksigner"))

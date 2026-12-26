@@ -3,6 +3,8 @@ import 'package:flutter_screenutil/flutter_screenutil.dart';
 
 import '../../app/app_scope.dart';
 import '../../app/palette.dart';
+import '../../app/widgets.dart';
+import '../../core/catalog.dart';
 import 'update_dialog.dart';
 
 Future<void> showSettingsDialog(BuildContext context) =>
@@ -46,6 +48,21 @@ class SettingsDialog extends StatelessWidget {
                 ),
                 value: progress.moveAssist,
                 onChanged: progress.setMoveAssist,
+              ),
+              SwitchListTile(
+                title: const Text('3D graphics'),
+                subtitle: const Text('Turn off if matches are not smooth'),
+                value: progress.is3D,
+                onChanged: progress.set3D,
+              ),
+              Padding(
+                padding: EdgeInsets.symmetric(horizontal: 16.w),
+                child: ColorRow(
+                  label: 'Shuttle',
+                  colors: shuttleColors,
+                  selected: progress.shuttleColor,
+                  onSelected: progress.setShuttleColor,
+                ),
               ),
               if (AppScope.updatesOf(context) case final updates?)
                 VersionTile(updates),

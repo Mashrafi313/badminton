@@ -1,15 +1,20 @@
 import 'dart:convert';
 import 'dart:math';
 
+import '../../core/catalog.dart';
 import '../../core/character.dart';
 import '../match/ui/setups.dart';
 import 'extra_players.dart';
+import 'pro_tour.dart';
 
 class Entrant {
-  const Entrant(this.character, {required this.isPerson});
+  const Entrant(this.character, {required this.isPerson, this.seed});
 
   final Character character;
   final bool isPerson;
+
+  /// 1 for the favourite, and null for most players.
+  final int? seed;
 }
 
 /// A match between two entrants, named by their position in the list.
@@ -38,18 +43,24 @@ class Standing {
 }
 
 enum Stage {
-  group('Group stage'),
-  roundOf16('Round of 16'),
-  quarterfinal('Quarterfinal'),
-  semifinal('Semifinal'),
-  grandFinal('Final');
+  group('Group stage', points: 0.4, prize: 0.1),
+  roundOf32('Round of 32', points: 0.25, prize: 0),
+  roundOf16('Round of 16', points: 0.4, prize: 0.05),
+  quarterfinal('Quarterfinal', points: 0.55, prize: 0.1),
+  semifinal('Semifinal', points: 0.7, prize: 0.25),
+  grandFinal('Final', points: 0.85, prize: 0.5);
 
-  const Stage(this.label);
+  const Stage(this.label, {required this.points, required this.prize});
   final String label;
+
+  /// The share of a champion's reward for going out in this round of an event.
+  final double points;
+  final double prize;
 }
 
 /// Groups of four, then knockout rounds until one player is left. The best two
-/// of each group go through. Never changes in place.
+/// of each group go through. Most professional events have no groups and start
+/// with the first knockout round. Never changes in place.
 class Tournament {
   const Tournament._({
     required this.entrants,
@@ -57,6 +68,8 @@ class Tournament {
     required this.matchPoints,
     required this.pointsPerWin,
     required this.fixtures,
+    required this.arena,
+    this.event,
   });
 
   /// Empty places go to made-up computer players.
@@ -67,6 +80,7 @@ class Tournament {
     required int matchPoints,
     required int pointsPerWin,
     required Random random,
+    Arena arena = Arena.hall,
   }) {
     assert(sizes.contains(size) && entrants.length <= size);
     final names = {for (final e in entrants) e.character.name};
@@ -83,6 +97,47 @@ class Tournament {
       matchPoints: matchPoints,
       pointsPerWin: pointsPerWin,
       fixtures: _groupFixtures(size ~/ groupSize),
+      arena: arena,
+    );
+  }
+
+  /// Enters [me] into a professional event. [field] is best first.
+  factory Tournament.forEvent(
+    ProEvent event, {
+    required List<Character> field,
+    required Character me,
+    required int matchPoints,
+    required Random random,
+  }) {
+    assert(field.length == event.size);
+    // Where the seeds go, so that the best can only meet late.
+    final places = event.isFinals
+        ? const [0, groupSize]
+        : [
+            0,
+            31,
+            ...[8, 23]..shuffle(random),
+            ...[4, 12, 19, 27]..shuffle(random),
+          ];
+    final draw = List<Entrant?>.filled(event.size, null);
+    for (final (i, place) in places.indexed) {
+      final c = field[i];
+      draw[place] = Entrant(c, isPerson: c.id == me.id, seed: i + 1);
+    }
+    final others = field.skip(places.length).toList()..shuffle(random);
+    for (final c in others) {
+      draw[draw.indexOf(null)] = Entrant(c, isPerson: c.id == me.id);
+    }
+    return Tournament._(
+      entrants: [for (final e in draw) e!],
+      difficulty: event.level,
+      matchPoints: matchPoints,
+      pointsPerWin: 1,
+      fixtures: event.isFinals
+          ? _groupFixtures(event.size ~/ groupSize)
+          : [for (var i = 0; i < event.size; i += 2) Fixture(i, i + 1)],
+      arena: event.arena,
+      event: event,
     );
   }
 
@@ -96,6 +151,18 @@ class Tournament {
   final Difficulty difficulty;
   final int matchPoints;
   final int pointsPerWin;
+
+  /// Every match is played here.
+  final Arena arena;
+
+  /// Null for the player's own tournaments.
+  final ProEvent? event;
+
+  String get name => event?.name ?? 'Tournament';
+
+  /// Professional matches are the best of three games.
+  int get bestOf => event == null ? 1 : 3;
+  bool get hasGroups => event?.isFinals ?? true;
 
   /// All group matches, then each knockout round once its players are known.
   final List<Fixture> fixtures;
@@ -121,18 +188,22 @@ class Tournament {
   static String groupName(int group) => 'Group ${'ABCDEFGH'[group]}';
   static int groupOf(int entrant) => entrant ~/ groupSize;
 
-  int get groupCount => entrants.length ~/ groupSize;
+  int get groupCount => hasGroups ? entrants.length ~/ groupSize : 0;
   int get _groupMatches => groupCount * _matchesPerGroup;
 
   /// The knockout rounds in this size of tournament, first to last.
-  List<Stage> get knockoutStages => Stage.values.sublist(switch (groupCount) {
-    8 => Stage.roundOf16.index,
-    4 => Stage.quarterfinal.index,
+  List<Stage> get knockoutStages => Stage.values.sublist(switch (hasGroups
+      ? entrants.length ~/ 2
+      : entrants.length) {
+    32 => Stage.roundOf32.index,
+    16 => Stage.roundOf16.index,
+    8 => Stage.quarterfinal.index,
     _ => Stage.semifinal.index,
   });
 
   static int matchesIn(Stage stage) => switch (stage) {
     Stage.group => throw ArgumentError.value(stage),
+    Stage.roundOf32 => 16,
     Stage.roundOf16 => 8,
     Stage.quarterfinal => 4,
     Stage.semifinal => 2,
@@ -187,19 +258,32 @@ class Tournament {
   /// Only once [isOver].
   Entrant get champion => entrants[fixtures.last.winner];
 
+  /// The last round in which [entrant] has a match.
+  Stage reachedBy(int entrant) => stageOf(
+    fixtures.lastIndexWhere((f) => f.home == entrant || f.away == entrant),
+  );
+
+  /// How well the computer plays as [entrant].
+  double skillOf(Entrant entrant) {
+    final base = event?.skill ?? difficulty.skill;
+    final seed = entrant.seed;
+    return seed == null ? base : min(1, base + (9 - seed) * 0.02);
+  }
+
   /// Prize money for the champion. More matches and a harder level pay more.
   int get prize =>
+      event?.prize ??
       switch (difficulty) {
-        Difficulty.easy => 100,
-        Difficulty.medium => 200,
-        Difficulty.hard => 300,
-        Difficulty.pro => 450,
-      } *
-      switch (groupCount) {
-        8 => 3,
-        4 => 2,
-        _ => 1,
-      };
+            Difficulty.easy => 100,
+            Difficulty.medium => 200,
+            Difficulty.hard => 300,
+            Difficulty.pro => 450,
+          } *
+          switch (groupCount) {
+            8 => 3,
+            4 => 2,
+            _ => 1,
+          };
 
   Tournament record(int fixture, int homeScore, int awayScore) {
     if (fixtures[fixture].isPlayed) return this;
@@ -244,12 +328,25 @@ class Tournament {
     for (var i = current.next; i != null; i = current.next) {
       final f = current.fixtures[i];
       if (entrants[f.home].isPerson || entrants[f.away].isPerson) break;
-      final loser = random.nextInt(matchPoints - 1);
-      current = random.nextBool()
-          ? current.record(i, matchPoints, loser)
-          : current.record(i, loser, matchPoints);
+      final winner = event == null ? matchPoints : bestOf ~/ 2 + 1;
+      final loser = random.nextInt(event == null ? matchPoints - 1 : winner);
+      current =
+          random.nextDouble() < _chance(entrants[f.home], entrants[f.away])
+          ? current.record(i, winner, loser)
+          : current.record(i, loser, winner);
     }
     return current;
+  }
+
+  /// How often [home] beats [away]. The better seed is the favourite.
+  static double _chance(Entrant home, Entrant away) {
+    const none = 99;
+    final difference = (away.seed ?? none) - (home.seed ?? none);
+    return difference == 0
+        ? 0.5
+        : difference > 0
+        ? 0.75
+        : 0.25;
   }
 
   Tournament _with(List<Fixture> fixtures) => Tournament._(
@@ -258,14 +355,18 @@ class Tournament {
     matchPoints: matchPoints,
     pointsPerWin: pointsPerWin,
     fixtures: fixtures,
+    arena: arena,
+    event: event,
   );
 
   String encode() => jsonEncode({
     'format': _format,
     'entrants': [
       for (final e in entrants)
-        {'who': e.character.encode(), 'person': e.isPerson},
+        {'who': e.character.encode(), 'person': e.isPerson, 'seed': ?e.seed},
     ],
+    'arena': arena.name,
+    'event': ?event?.id,
     'difficulty': difficulty.name,
     'matchPoints': matchPoints,
     'pointsPerWin': pointsPerWin,
@@ -284,7 +385,13 @@ class Tournament {
       final json = jsonDecode(source) as Map<String, dynamic>;
       // Leagues saved by older versions had no knockout rounds.
       if (json['format'] != _format) return null;
+      final event = json['event'] as String?;
       return Tournament._(
+        // Not there when saved by an older version.
+        arena: Arena.values.asNameMap()[json['arena']] ?? Arena.hall,
+        event: event == null
+            ? null
+            : proEvents.firstWhere((e) => e.id == event),
         entrants: [
           for (final e in json['entrants'] as List<dynamic>)
             _entrant(e as Map<String, dynamic>, latest),
@@ -315,6 +422,7 @@ class Tournament {
     return Entrant(
       latest?.call(saved) ?? saved,
       isPerson: json['person'] as bool,
+      seed: json['seed'] as int?,
     );
   }
 }

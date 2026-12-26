@@ -76,6 +76,9 @@ class AthletePose {
   double cheer = 0;
   double sad = 0;
 
+  /// 1 while the free hand holds the shuttle in front of the racket.
+  double reachAcross = 0;
+
   /// Recent positions of the strings during a swing, oldest first.
   final List<Offset> racketTrail = [];
 
@@ -91,6 +94,7 @@ class AthletePose {
     ..sway = sway
     ..cheer = cheer
     ..sad = sad
+    ..reachAcross = reachAcross
     ..racketTrail.addAll(racketTrail);
 
   /// A point on the body, given in metres along and up the spine.

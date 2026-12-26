@@ -4,6 +4,7 @@ import 'ai_controller.dart';
 import 'athlete.dart';
 import 'court.dart';
 import 'match_event.dart';
+import 'net.dart';
 import 'score.dart';
 import 'shot_planner.dart';
 import 'shuttle.dart';
@@ -18,6 +19,7 @@ class MatchEngine {
     this.mode = MatchMode.versus,
     int pointsToWin = 11,
     AthleteStats leftStats = const AthleteStats(),
+    AthleteStats rightStats = const AthleteStats(),
     this.leftAi,
     this.rightAi,
     this.moveAssist = false,
@@ -29,7 +31,7 @@ class MatchEngine {
        _random = random ?? math.Random() {
     _planner = ShotPlanner(_random);
     left = Athlete(Side.left, leftAi?.stats ?? leftStats);
-    right = Athlete(Side.right, rightAi?.stats ?? const AthleteStats());
+    right = Athlete(Side.right, rightAi?.stats ?? rightStats);
     _prepareServe(Side.left);
   }
 
@@ -73,7 +75,9 @@ class MatchEngine {
   double? landingX;
 
   double _pause = 0;
-  bool _touchedNet = false;
+
+  /// Caught by the net or flew below it, so nobody can play it any more.
+  bool _isDead = false;
   int _tricksInRally = 0;
 
   Athlete athlete(Side side) => side == Side.left ? left : right;
@@ -111,6 +115,8 @@ class MatchEngine {
     } else if (isFlying) {
       shuttle.step(dt);
       shuttle.y = math.max(Shuttle.groundY, shuttle.y);
+    } else {
+      shuttle.settle(dt);
     }
   }
 
@@ -193,7 +199,7 @@ class MatchEngine {
       ..vx = launch.vx
       ..vy = launch.vy;
     lastHitter = hitter;
-    _touchedNet = false;
+    _isDead = false;
     rallyHits++;
     longestRally = math.max(longestRally, rallyHits);
     landingX = Flight.of(shuttle).landingX;
@@ -209,17 +215,17 @@ class MatchEngine {
     final previousX = shuttle.x;
     final previousY = shuttle.y;
     shuttle.step(dt);
-    _collideWithNet(previousX, previousY);
+    _collideWithNet(previousX, previousY, dt);
 
     for (final side in Side.values) {
       final player = athlete(side);
-      if (lastHitter != side &&
-          !_touchedNet &&
-          player.shouldConnect(shuttle, dt)) {
+      if (lastHitter != side && !_isDead && player.shouldConnect(shuttle, dt)) {
         _strike(player);
       }
     }
-    if (shuttle.y <= Shuttle.groundY) _land();
+    if (shuttle.isOnFloor) {
+      _land(Flight.whereItLanded(previousX, previousY, shuttle));
+    }
   }
 
   void _think(Side side, double dt) {
@@ -273,7 +279,9 @@ class MatchEngine {
     }
     if (lastHitter == side || target * side.sign < 0) return 0;
     final gap = target - side.facing * 0.45 - athlete(side).x;
-    return gap.abs() < 0.1 ? 0 : (gap * 3).clamp(-0.75, 0.75);
+    return gap.abs() < 0.1
+        ? 0
+        : athlete(side).moveTowards(gap).clamp(-0.75, 0.75);
   }
 
   /// A smash press leaps by itself when the shuttle is too high to stand for.
@@ -283,7 +291,7 @@ class MatchEngine {
     for (var i = 0; i < 15; i++) {
       soon.step(1 / 60);
     }
-    return (soon.x - me.x).abs() < 1.5 && soon.y > 2.45 && soon.y < 3.9;
+    return (soon.x - me.x).abs() < 1.5 && soon.y > 2.45 && soon.y < 3.4;
   }
 
   void _strike(Athlete player) {
@@ -356,46 +364,33 @@ class MatchEngine {
     );
   }
 
-  void _collideWithNet(double previousX, double previousY) {
-    if (previousX * shuttle.x > 0 || previousX == shuttle.x) return;
-    final t = previousX / (previousX - shuttle.x);
-    final crossing = previousY + (shuttle.y - previousY) * t;
-    if (crossing > Court.netHeight) return;
-    if (crossing > Court.netHeight - 0.05) {
-      // Tape clip: the shuttle tumbles over and stays playable.
-      shuttle.vx *= 0.35;
-      shuttle.vy = 1.2;
-    } else {
-      _touchedNet = true;
-      shuttle.x = previousX.sign * 0.05;
-      shuttle.vx *= -0.08;
-      shuttle.vy *= 0.2;
-    }
+  void _collideWithNet(double previousX, double previousY, double dt) {
+    final contact = Net.collide(shuttle, previousX, previousY, dt);
+    if (contact == NetContact.none) return;
+    // A shuttle that clips the tape stays playable on the other side.
+    if (contact != NetContact.tape) _isDead = true;
     landingX = Flight.of(shuttle).landingX;
-    _events.add(NetEvent(crossing));
+    if (contact != NetContact.under) _events.add(NetEvent(shuttle.y));
   }
 
-  void _land() {
+  /// The first touch of the floor at [x] decides the point.
+  void _land(double x) {
     shuttle
-      ..y = Shuttle.groundY
-      ..vx = 0
-      ..vy = 0;
+      ..x = x
+      ..y = Shuttle.groundY;
     final hitter = lastHitter!;
-    final onOpponentSide = shuttle.x * hitter.opponent.sign > 0;
-    final isIn = shuttle.x.abs() <= Court.halfLength;
-    final winner = onOpponentSide && isIn ? hitter : hitter.opponent;
+    final onOpponentSide = x * hitter.opponent.sign > 0;
+    final isIn = x.abs() <= Court.halfLength;
+    final winner = onOpponentSide && isIn && !_isDead
+        ? hitter
+        : hitter.opponent;
     final reason = winner == hitter
         ? PointReason.winner
-        : _touchedNet || !onOpponentSide
+        : _isDead || !onOpponentSide
         ? PointReason.net
         : PointReason.out;
     _events.add(
-      PointEvent(
-        winner: winner,
-        reason: reason,
-        x: shuttle.x,
-        rally: rallyHits,
-      ),
+      PointEvent(winner: winner, reason: reason, x: x, rally: rallyHits),
     );
     _awardPoint(winner);
   }
@@ -433,13 +428,14 @@ class MatchEngine {
   }
 
   void _settle(double dt) {
+    shuttle.settle(dt);
     for (final side in Side.values) {
       final player = athlete(side);
       // Walk to the next serving position once the celebration is over.
       final next = side.sign * Court.serveX;
       final gap = next - player.x;
       final walking = phase == MatchPhase.pointOver && _pause < 0.8;
-      player.step(dt, walking ? (gap * 2).clamp(-0.8, 0.8) : 0);
+      player.step(dt, walking ? player.moveTowards(gap).clamp(-0.8, 0.8) : 0);
     }
   }
 
@@ -451,7 +447,7 @@ class MatchEngine {
     rallyHits = 0;
     _tricksInRally = 0;
     landingX = null;
-    _touchedNet = false;
+    _isDead = false;
     for (final s in Side.values) {
       final player = athlete(s);
       player.resetForServe(player.x);

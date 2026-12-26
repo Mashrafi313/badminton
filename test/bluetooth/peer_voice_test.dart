@@ -18,6 +18,8 @@ class _FakeLink implements PeerLink {
   @override
   Stream<PeerEvent> get events => controller.stream;
   @override
+  bool get hasVoice => true;
+  @override
   void host() {}
   @override
   void scan() {}
@@ -86,6 +88,20 @@ void main() {
     expect(peer.isMicOn, isFalse);
     expect(peer.isFriendMuted, isFalse);
     expect(peer.canTalk, isFalse);
+  });
+
+  test('each phone knows when the other racket is worn out', () {
+    peer.setWorn(true);
+    link.greet();
+    expect(link.sent.single['worn'], isTrue);
+    expect(peer.isRivalWorn, isFalse);
+    peer
+      ..setWorn(false)
+      ..setWorn(false);
+    expect(link.sent.last, {'t': 'racket', 'worn': false});
+    expect(link.sent, hasLength(2));
+    link.controller.add(const PeerReceived({'t': 'racket', 'worn': true}));
+    expect(peer.isRivalWorn, isTrue);
   });
 
   Future<void> pumpButton(WidgetTester tester) => tester.pumpWidget(

@@ -10,6 +10,12 @@ class AthleteStats {
   final double speed;
   final double power;
   final double control;
+
+  AthleteStats operator *(AthleteStats other) => AthleteStats(
+    speed: speed * other.speed,
+    power: power * other.power,
+    control: control * other.control,
+  );
 }
 
 /// Input for one player, written by touch, keyboard or AI.
@@ -31,9 +37,12 @@ class Athlete {
   static const double runSpeed = 5.4;
   static const double reach = 1.4;
   static const double swingWindow = 0.28;
-  static const double _acceleration = 42;
-  static const double _jumpSpeed = 5.4;
-  static const double _jumpGravity = 14;
+
+  /// The hardest that shoes can push off or brake before they slip.
+  static const double grip = 14;
+
+  /// Lifts the body 66 cm, like a strong jump smash.
+  static const double _jumpSpeed = 3.6;
   static const double _whiffRecovery = 0.22;
 
   final Side side;
@@ -105,10 +114,26 @@ class Athlete {
     lastHitOverhead = overhead;
   }
 
+  /// How hard to run to stop [gap] metres away without sliding past it.
+  double moveTowards(double gap) {
+    final speed = math.sqrt(2 * 0.7 * grip * gap.abs());
+    return gap.sign * math.min(1, speed / topSpeed);
+  }
+
+  /// Seconds needed to run [distance] from standing still and stop there.
+  double timeToRun(double distance) {
+    final top = topSpeed;
+    return distance < top * top / grip
+        ? 2 * math.sqrt(distance / grip)
+        : distance / top + top / grip;
+  }
+
   void step(double dt, double move) {
-    final target = move.clamp(-1.0, 1.0) * topSpeed;
-    final change = _acceleration * dt;
-    vx += (target - vx).clamp(-change, change);
+    // Nothing to push against in the air, so a jump keeps its speed.
+    if (!airborne) {
+      final target = move.clamp(-1.0, 1.0) * topSpeed;
+      vx += (target - vx).clamp(-grip * dt, grip * dt);
+    }
     x += vx * dt;
     final depth = x * side.sign;
     if (depth < Court.playerMinX || depth > Court.playerMaxX) {
@@ -117,7 +142,7 @@ class Athlete {
     }
 
     if (airborne) {
-      vy -= _jumpGravity * dt;
+      vy -= Shuttle.gravity * dt;
       height = math.max(0, height + vy * dt);
       if (height == 0) vy = 0;
     }

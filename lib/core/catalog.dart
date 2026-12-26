@@ -4,13 +4,28 @@ import '../features/match/domain/athlete.dart';
 import 'character.dart';
 
 class Racket {
-  const Racket(this.id, this.name, this.price, this.color, this.stats);
+  const Racket(
+    this.id,
+    this.name,
+    this.price,
+    this.color,
+    this.stats, {
+    required this.matches,
+    required this.repairPrice,
+  });
+
+  /// How the player does with a worn out racket, compared to a good one.
+  static const wornOut = AthleteStats(power: 0.75, control: 0.6);
 
   final String id;
   final String name;
   final int price;
   final Color color;
   final AthleteStats stats;
+
+  /// How many matches it lasts before it has to be repaired.
+  final int matches;
+  final int repairPrice;
 }
 
 class Outfit {
@@ -25,14 +40,41 @@ class Outfit {
   final Color? shorts;
 }
 
+class Shoes {
+  const Shoes(this.id, this.name, this.price, this.color, this.stats);
+
+  final String id;
+  final String name;
+  final int price;
+  final Color color;
+  final AthleteStats stats;
+}
+
+/// The colours a shuttle comes in, white first.
+const shuttleColors = [
+  Color(0xFFFFFFFF),
+  Color(0xFFFFE03D),
+  Color(0xFFB4F04C),
+  Color(0xFFFF9F43),
+  Color(0xFFFF7EB6),
+  Color(0xFF6FC3FF),
+];
+
 enum Arena {
   hall('Sports hall'),
   beach('Sunset beach'),
   city('Night city'),
-  village('Village gully');
+  village('Village gully'),
+  teaGarden('Tea garden', price: 300),
+  forest('Pine forest', price: 500),
+  waterfall('Waterfall', price: 800),
+  snow('Snowy peaks', price: 1200);
 
-  const Arena(this.label);
+  const Arena(this.label, {this.price = 0});
   final String label;
+
+  /// Coins to unlock it, or 0 when it is there from the start.
+  final int price;
 }
 
 /// A character's place in the World tour.
@@ -63,13 +105,23 @@ const guest = Character(
 );
 
 const rackets = [
-  Racket('classic', 'Classic', 0, Color(0xFFF4F7FA), AthleteStats()),
+  Racket(
+    'classic',
+    'Classic',
+    0,
+    Color(0xFFF4F7FA),
+    AthleteStats(),
+    matches: 5,
+    repairPrice: 15,
+  ),
   Racket(
     'feather',
     'Featherlight',
     250,
     Color(0xFF7CF29A),
     AthleteStats(speed: 1.1, power: 0.98, control: 1.05),
+    matches: 6,
+    repairPrice: 30,
   ),
   Racket(
     'precision',
@@ -77,6 +129,8 @@ const rackets = [
     450,
     Color(0xFF6FC3FF),
     AthleteStats(speed: 1.03, control: 1.5),
+    matches: 7,
+    repairPrice: 45,
   ),
   Racket(
     'thunder',
@@ -84,6 +138,8 @@ const rackets = [
     700,
     Color(0xFFFFC93C),
     AthleteStats(power: 1.18, control: 1.1),
+    matches: 8,
+    repairPrice: 60,
   ),
   Racket(
     'phoenix',
@@ -91,6 +147,8 @@ const rackets = [
     1400,
     Color(0xFFFF6B4A),
     AthleteStats(speed: 1.1, power: 1.16, control: 1.4),
+    matches: 10,
+    repairPrice: 100,
   ),
 ];
 
@@ -103,6 +161,15 @@ const outfits = [
   Outfit('violet', 'Violet', 160, Color(0xFF9B6BFF), Color(0xFF241447)),
   Outfit('mono', 'Midnight', 220, Color(0xFF2A2F3A), Color(0xFFE8ECF2)),
   Outfit('gold', 'Champion', 600, Color(0xFFE9B949), Color(0xFF1C1C1C)),
+];
+
+const allShoes = [
+  Shoes('white', 'Classic white', 0, Color(0xFFF7F8FA), AthleteStats()),
+  Shoes('ocean', 'Ocean', 100, Color(0xFF3D8BFF), AthleteStats(speed: 1.02)),
+  Shoes('lime', 'Lime', 200, Color(0xFFB4F04C), AthleteStats(speed: 1.03)),
+  Shoes('flame', 'Flame', 350, Color(0xFFFF6B4A), AthleteStats(speed: 1.04)),
+  Shoes('violet', 'Violet', 500, Color(0xFF9B6BFF), AthleteStats(speed: 1.05)),
+  Shoes('gold', 'Champion', 800, Color(0xFFE9B949), AthleteStats(speed: 1.06)),
 ];
 
 const opponents = [

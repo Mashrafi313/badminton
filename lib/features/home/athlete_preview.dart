@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
 
+import '../../app/app_scope.dart';
 import '../../core/character.dart';
 import '../match/game/athlete_painter.dart';
 import '../match/game/athlete_pose.dart';
+import '../match/scene/match_scene.dart';
+import '../match/scene/portrait_scene.dart';
 
 /// A gently breathing character for menus and the shop.
 class AthletePreview extends StatefulWidget {
@@ -29,6 +32,7 @@ class _AthletePreviewState extends State<AthletePreview>
     vsync: this,
     duration: const Duration(milliseconds: 2094),
   );
+  PortraitScene? _portrait;
 
   @override
   void initState() {
@@ -37,22 +41,72 @@ class _AthletePreviewState extends State<AthletePreview>
   }
 
   @override
+  void didUpdateWidget(AthletePreview old) {
+    super.didUpdateWidget(old);
+    if (old.look != widget.look || old.facingLeft != widget.facingLeft) {
+      _forgetPortrait();
+    }
+  }
+
+  void _forgetPortrait() {
+    _portrait?.dispose();
+    _portrait = null;
+  }
+
+  @override
   void dispose() {
+    _forgetPortrait();
     _breath.dispose();
     super.dispose();
   }
 
   @override
-  Widget build(BuildContext context) => RepaintBoundary(
-    child: CustomPaint(
-      size: Size.infinite,
-      painter: _PreviewPainter(widget.look, _breath, widget.facingLeft),
-    ),
-  );
+  Widget build(BuildContext context) {
+    final wants3D = AppScope.progressOf(context).is3D;
+    return RepaintBoundary(
+      child: ValueListenableBuilder(
+        valueListenable: Graphics3D.isReady,
+        builder: (context, isReady, _) => CustomPaint(
+          size: Size.infinite,
+          painter: wants3D && isReady
+              ? _PortraitPainter(
+                  _portrait ??= PortraitScene(
+                    widget.look,
+                    facingLeft: widget.facingLeft,
+                  ),
+                  _breath,
+                  MediaQuery.devicePixelRatioOf(context),
+                )
+              : _FlatPainter(widget.look, _breath, widget.facingLeft),
+        ),
+      ),
+    );
+  }
 }
 
-class _PreviewPainter extends CustomPainter {
-  _PreviewPainter(this.look, this.breath, this.facingLeft)
+class _PortraitPainter extends CustomPainter {
+  _PortraitPainter(this.portrait, this.breath, this.pixelRatio)
+    : super(repaint: breath);
+
+  final PortraitScene portrait;
+  final Animation<double> breath;
+  final double pixelRatio;
+
+  @override
+  void paint(Canvas canvas, Size size) => portrait.render(
+    canvas,
+    size,
+    breath.value * _AthletePreviewState._loop,
+    pixelRatio,
+  );
+
+  @override
+  bool shouldRepaint(_PortraitPainter old) =>
+      old.portrait != portrait || old.pixelRatio != pixelRatio;
+}
+
+class _FlatPainter extends CustomPainter {
+  _FlatPainter(this.look, this.breath, this.facingLeft)
     : _athlete = AthletePainter(look),
       super(repaint: breath);
 
@@ -81,6 +135,6 @@ class _PreviewPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_PreviewPainter old) =>
+  bool shouldRepaint(_FlatPainter old) =>
       old.look != look || old.facingLeft != facingLeft;
 }

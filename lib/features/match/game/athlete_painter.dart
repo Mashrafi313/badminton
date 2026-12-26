@@ -17,7 +17,6 @@ class AthletePainter {
     ..strokeCap = StrokeCap.round
     ..strokeJoin = StrokeJoin.round;
 
-  static const _shoe = Color(0xFFF7F8FA);
   static const _sole = Color(0xFF3A4454);
   static const _ink = Color(0xFF1B1B22);
   static const _black = Color(0xFF000000);
@@ -109,6 +108,13 @@ class AthletePainter {
       ..save()
       ..translate(foot.ankle.dx, foot.ankle.dy)
       ..rotate(foot.pitch * math.pi / 180);
+    paintShoe(canvas, _darker(look.shoes, dim), _darker(look.shirt, dim));
+    canvas.restore();
+  }
+
+  /// A shoe in metres, with the ankle at the origin and the toes at +x.
+  static void paintShoe(Canvas canvas, Color color, Color stripe) {
+    final fill = Paint();
     canvas
       ..drawPath(
         Path()
@@ -118,7 +124,7 @@ class AthletePainter {
           ..quadraticBezierTo(0.1, -0.008, 0.16, -0.018)
           ..quadraticBezierTo(0.2, -0.03, 0.185, -0.05)
           ..close(),
-        _fill..color = _darker(_shoe, dim),
+        fill..color = color,
       )
       ..drawPath(
         Path()
@@ -127,16 +133,15 @@ class AthletePainter {
           ..lineTo(0.1, -0.045)
           ..lineTo(0.05, 0.005)
           ..close(),
-        _fill..color = _darker(look.shirt, dim),
+        fill..color = stripe,
       )
       ..drawRRect(
         RRect.fromRectAndRadius(
           const Rect.fromLTRB(-0.08, -0.07, 0.19, -0.043),
           const Radius.circular(0.012),
         ),
-        _fill..color = _darker(_sole, dim),
-      )
-      ..restore();
+        fill..color = _sole,
+      );
   }
 
   void _arm(Canvas canvas, Offset shoulder, Offset hand, double dim) {

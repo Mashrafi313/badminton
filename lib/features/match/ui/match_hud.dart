@@ -17,9 +17,12 @@ class MatchHud extends StatelessWidget {
     required this.setup,
     required this.data,
     required this.onPause,
+    this.gamesWon = const (0, 0),
     super.key,
   });
 
+  /// Games won so far by the left and right player.
+  final (int, int) gamesWon;
   final MatchSetup setup;
   final HudData data;
   final VoidCallback onPause;
@@ -47,7 +50,10 @@ class MatchHud extends StatelessWidget {
             ),
             endless
                 ? _EndlessBoard(score: data.endlessScore, lives: data.lives)
-                : _ScoreBoard(data: data),
+                : _ScoreBoard(
+                    data: data,
+                    games: setup.bestOf > 1 ? gamesWon : null,
+                  ),
             Expanded(
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.end,
@@ -202,9 +208,22 @@ class _PlayerPlate extends StatelessWidget {
 }
 
 class _ScoreBoard extends StatelessWidget {
-  const _ScoreBoard({required this.data});
+  const _ScoreBoard({required this.data, this.games});
 
   final HudData data;
+
+  /// Null when the match is a single game.
+  final (int, int)? games;
+
+  Widget _games(int won) => Text(
+    '$won',
+    semanticsLabel: '$won games won',
+    style: TextStyle(
+      fontSize: 18.sp,
+      fontWeight: FontWeight.w900,
+      color: Palette.gold,
+    ),
+  );
 
   @override
   Widget build(BuildContext context) => Container(
@@ -216,6 +235,7 @@ class _ScoreBoard extends StatelessWidget {
     child: Row(
       mainAxisSize: MainAxisSize.min,
       children: [
+        if (games case (final left, _)?) _games(left),
         _ServeDot(visible: data.server == Side.left),
         _Digits(data.left),
         Text(
@@ -224,6 +244,7 @@ class _ScoreBoard extends StatelessWidget {
         ),
         _Digits(data.right),
         _ServeDot(visible: data.server == Side.right),
+        if (games case (_, final right)?) _games(right),
       ],
     ),
   );

@@ -6,11 +6,12 @@ import 'package:flutter_screenutil/flutter_screenutil.dart';
 import '../../app/app_scope.dart';
 import '../../app/palette.dart';
 import '../../app/widgets.dart';
+import '../../core/catalog.dart';
 import '../../core/character.dart';
 import '../home/athlete_preview.dart';
 import '../match/ui/setups.dart';
+import '../shop/arena_picker.dart';
 import 'tournament.dart';
-import 'trophy.dart';
 
 /// Picks the players, the level and what a win is worth.
 class TournamentSetup extends StatefulWidget {
@@ -27,6 +28,7 @@ class _TournamentSetupState extends State<TournamentSetup> {
   int _matchPoints = 7;
   int _pointsPerWin = 3;
   int _size = 32;
+  Arena _arena = Arena.hall;
 
   /// Chosen character ids, with whether a person plays them.
   Map<String, bool>? _chosen;
@@ -99,8 +101,6 @@ class _TournamentSetupState extends State<TournamentSetup> {
                       child: Column(
                         spacing: 6.r,
                         children: [
-                          if (progress.trophies.isNotEmpty)
-                            TrophyShelf(progress.trophies),
                           ChoiceRow(
                             label: 'Players',
                             options: {
@@ -131,6 +131,11 @@ class _TournamentSetupState extends State<TournamentSetup> {
                             onSelected: (p) =>
                                 setState(() => _pointsPerWin = p),
                           ),
+                          // One arena for every match.
+                          ArenaRow(
+                            selected: _arena,
+                            onSelected: (a) => setState(() => _arena = a),
+                          ),
                         ],
                       ),
                     ),
@@ -160,6 +165,7 @@ class _TournamentSetupState extends State<TournamentSetup> {
                             difficulty: _difficulty,
                             matchPoints: _matchPoints,
                             pointsPerWin: _pointsPerWin,
+                            arena: _arena,
                           ),
                         )
                       : null,

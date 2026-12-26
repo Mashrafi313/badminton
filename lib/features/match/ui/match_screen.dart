@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flame/game.dart' hide Route;
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
@@ -10,6 +12,7 @@ import '../../../core/game_audio.dart';
 import '../../../core/progress.dart';
 import '../../bluetooth/peer_match.dart';
 import '../../bluetooth/talk_button.dart';
+import '../domain/athlete.dart';
 import '../domain/court.dart';
 import '../domain/match_engine.dart';
 import '../game/badminton_game.dart';
@@ -20,12 +23,12 @@ import 'match_keyboard.dart';
 import 'match_overlays.dart';
 import 'setups.dart';
 
-enum _Overlay { none, tutorial, paused, result, lost }
+enum _Overlay { none, tutorial, worn, paused, interval, result, lost }
 
 class MatchScreen extends StatefulWidget {
   const MatchScreen({required this.setup, this.peer, this.onResult, super.key});
 
-  /// Told the final score, for matches that count towards something bigger.
+  /// Told the final score, or the games won when there can be several, for matches that count towards something bigger.
   final void Function(int left, int right)? onResult;
 
   final MatchSetup setup;
@@ -52,6 +55,16 @@ class _MatchScreenState extends State<MatchScreen> {
   MatchResult? _result;
   bool _isRecord = false;
 
+  /// The score of every finished game in this match.
+  final List<(int, int)> _games = [];
+  int _longestRally = 0;
+  double _topSmash = 0;
+
+  (int, int) get _gamesWon {
+    final left = _games.where((g) => g.$1 > g.$2).length;
+    return (left, _games.length - left);
+  }
+
   PeerRules? _rules;
 
   MatchSetup get _setup => widget.setup;
@@ -69,10 +82,14 @@ class _MatchScreenState extends State<MatchScreen> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     _progress = AppScope.progressOf(context);
+    _peer?.setWorn(_progress.isRacketWorn);
     if (_game != null) return;
     _startGame();
     if (!_progress.tutorialSeen && _peer == null) {
       _overlay = _Overlay.tutorial;
+      _game!.frozen = true;
+    } else if (_usesShopItems && _progress.isRacketWorn) {
+      _overlay = _Overlay.worn;
       _game!.frozen = true;
     }
   }
@@ -84,6 +101,9 @@ class _MatchScreenState extends State<MatchScreen> {
     super.dispose();
   }
 
+  /// People play each other as equals.
+  bool get _usesShopItems => !_setup.isTwoPlayer && !_setup.isRemote;
+
   void _startGame() {
     final audio = AppScope.audioOf(context);
     final game = BadmintonGame(
@@ -93,6 +113,15 @@ class _MatchScreenState extends State<MatchScreen> {
       onFinished: _finish,
       commentaryOn: () => _progress.commentary,
       peer: _peer,
+      is3D: _progress.is3D,
+      gamesWon: _gamesWon,
+      shuttleColor: _progress.shuttleColor,
+      leftStats: _usesShopItems
+          ? _progress.stats
+          : _setup.isRemote
+          ? _progress.fairStats
+          : const AthleteStats(),
+      rightStats: Progress.statsWith(isWorn: _peer?.isRivalWorn ?? false),
     );
     _game = game;
     _keyboard = MatchKeyboard(
@@ -141,13 +170,27 @@ class _MatchScreenState extends State<MatchScreen> {
     setState(() => _overlay = _Overlay.none);
   }
 
+  /// Plays the current game again, or a new match once this one is over.
   void _restart() => setState(() {
+    if (_overlay == _Overlay.result || _peer != null) _games.clear();
+    if (_games.isEmpty) {
+      _longestRally = 0;
+      _topSmash = 0;
+    }
     _overlay = _Overlay.none;
     _startGame();
   });
 
   void _finish() {
     final engine = _game!.engine;
+    _games.add((engine.score.left, engine.score.right));
+    _longestRally = math.max(_longestRally, engine.longestRally);
+    _topSmash = math.max(_topSmash, engine.topSmashSpeed);
+    final (left, right) = _gamesWon;
+    if (math.max(left, right) < _setup.gamesToWin) {
+      return _showLater(engine, () => _overlay = _Overlay.interval);
+    }
+    // Whoever wins the last game wins the match.
     final result = MatchResult.of(_setup, engine);
     _isRecord = engine.endlessScore > _progress.bestEndless;
     if (_setup.isTwoPlayer) {
@@ -155,24 +198,28 @@ class _MatchScreenState extends State<MatchScreen> {
     } else {
       _progress.recordMatch(
         coinsEarned: result.coins,
-        rally: engine.longestRally,
-        smash: displaySpeed(engine.topSmashSpeed),
+        rally: _longestRally,
+        smash: displaySpeed(_topSmash),
         won: result.won,
         tourIndex: _setup.tourIndex,
         stars: result.stars,
         endlessScore: engine.endlessScore,
       );
     }
-    widget.onResult?.call(engine.score.left, engine.score.right);
-    // Leave a moment for the confetti before covering the court.
-    Future.delayed(const Duration(milliseconds: 900), () {
-      if (!mounted || _game?.engine != engine) return;
-      setState(() {
-        _result = result;
-        _overlay = _Overlay.result;
-      });
+    _setup.bestOf > 1
+        ? widget.onResult?.call(left, right)
+        : widget.onResult?.call(engine.score.left, engine.score.right);
+    _showLater(engine, () {
+      _result = result;
+      _overlay = _Overlay.result;
     });
   }
+
+  /// Leaves a moment for the confetti before covering the court.
+  void _showLater(MatchEngine engine, VoidCallback change) =>
+      Future.delayed(const Duration(milliseconds: 900), () {
+        if (mounted && _game?.engine == engine) setState(change);
+      });
 
   VoidCallback? get _nextOpponent {
     final index = _setup.tourIndex;
@@ -234,6 +281,7 @@ class _MatchScreenState extends State<MatchScreen> {
                         builder: (_, data, _) => MatchHud(
                           setup: _setup,
                           data: data,
+                          gamesWon: game.gamesWon,
                           onPause: _pause,
                         ),
                       ),
@@ -262,6 +310,10 @@ class _MatchScreenState extends State<MatchScreen> {
                     _resume();
                   },
                 ),
+                _Overlay.worn => WornRacketOverlay(
+                  onRepaired: _restart,
+                  onPlay: _resume,
+                ),
                 _Overlay.paused => PauseOverlay(
                   onResume: () =>
                       _peer == null ? _resume() : _peer!.setPaused(false),
@@ -272,7 +324,13 @@ class _MatchScreenState extends State<MatchScreen> {
                 _Overlay.lost => LostOverlay(
                   onLeave: () => Navigator.of(context).pop(),
                 ),
+                _Overlay.interval => IntervalOverlay(
+                  setup: _setup,
+                  games: _games,
+                  onNext: _restart,
+                ),
                 _Overlay.result => ResultOverlay(
+                  games: _games,
                   setup: _setup,
                   engine: game.engine,
                   result: _result!,

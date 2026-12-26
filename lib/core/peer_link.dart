@@ -5,6 +5,8 @@ import 'dart:typed_data';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
+import 'internet_link.dart';
+
 typedef PeerMessage = Map<String, dynamic>;
 
 sealed class PeerEvent {
@@ -30,7 +32,10 @@ class PeerFound extends PeerEvent {
 }
 
 class PeerConnected extends PeerEvent {
-  const PeerConnected();
+  const PeerConnected({this.isHost});
+
+  /// Set when neither player chose who hosts.
+  final bool? isHost;
 }
 
 class PeerReceived extends PeerEvent {
@@ -74,6 +79,9 @@ abstract class PeerLink {
   void connect(PeerDevice device);
   void send(PeerMessage message);
 
+  /// Whether the players can talk to each other.
+  bool get hasVoice;
+
   /// Sends this player's voice until [stopMic]. Asks for permission if needed.
   Future<MicResult> startMic();
   void stopMic();
@@ -85,10 +93,21 @@ abstract class PeerLink {
 enum PeerRoute {
   /// The same Wi-Fi, or one phone on the other's hotspot.
   wifi('Wi-Fi or hotspot'),
-  bluetooth('Bluetooth');
+  bluetooth('Bluetooth'),
+
+  /// Anywhere in the world, through a server.
+  internet('Internet');
 
   const PeerRoute(this.label);
   final String label;
+
+  /// The ways that work on this phone.
+  static List<PeerRoute> get available => [
+    if (PhoneLink.isAvailable) ...[wifi, bluetooth],
+    if (InternetLink.isAvailable) internet,
+  ];
+
+  PeerLink open() => this == internet ? InternetLink() : PhoneLink(this);
 }
 
 /// Talks to the Android connection code. Messages are JSON, one per line.
@@ -110,6 +129,9 @@ class PhoneLink implements PeerLink {
       .receiveBroadcastStream()
       .expand((raw) => _decode(raw as Map<Object?, Object?>))
       .asBroadcastStream();
+
+  @override
+  bool get hasVoice => true;
 
   @override
   void host() => _call('host');

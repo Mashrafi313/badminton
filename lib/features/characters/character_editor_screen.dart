@@ -210,25 +210,25 @@ class _CharacterEditorScreenState extends State<CharacterEditorScreen> {
                   selected: _look.hairStyle,
                   onSelected: (h) => _setLook(_look.copyWith(hairStyle: h)),
                 ),
-                _ColorRow(
+                ColorRow(
                   label: 'Hair colour',
                   colors: _with(own?.hair, _hairs),
                   selected: _look.hair,
                   onSelected: (c) => _setLook(_look.copyWith(hair: c)),
                 ),
-                _ColorRow(
+                ColorRow(
                   label: 'Skin',
                   colors: _with(own?.skin, _skins),
                   selected: _look.skin,
                   onSelected: (c) => _setLook(_look.copyWith(skin: c)),
                 ),
-                _ColorRow(
+                ColorRow(
                   label: 'Shirt',
                   colors: _with(own?.shirt, _kit),
                   selected: _look.shirt,
                   onSelected: (c) => _setLook(_look.copyWith(shirt: c)),
                 ),
-                _ColorRow(
+                ColorRow(
                   label: 'Shorts',
                   colors: _with(own?.shorts, _kit),
                   selected: _look.shorts,
@@ -241,59 +241,4 @@ class _CharacterEditorScreenState extends State<CharacterEditorScreen> {
       ),
     );
   }
-}
-
-class _ColorRow extends StatelessWidget {
-  const _ColorRow({
-    required this.label,
-    required this.colors,
-    required this.selected,
-    required this.onSelected,
-  });
-
-  final String label;
-  final List<Color> colors;
-  final Color selected;
-  final ValueChanged<Color> onSelected;
-
-  @override
-  Widget build(BuildContext context) => Row(
-    children: [
-      SizedBox(
-        width: 70.w,
-        child: Text(label, style: const TextStyle(fontWeight: FontWeight.w800)),
-      ),
-      Expanded(
-        child: Wrap(
-          children: [
-            for (final (i, color) in colors.indexed)
-              Semantics(
-                button: true,
-                selected: color == selected,
-                label: '$label ${i + 1}',
-                child: InkResponse(
-                  radius: 24.r,
-                  onTap: () => onSelected(color),
-                  child: Container(
-                    width: 34.w,
-                    height: 34.h,
-                    margin: EdgeInsets.all(7.r),
-                    decoration: BoxDecoration(
-                      color: color,
-                      shape: BoxShape.circle,
-                      border: Border.all(
-                        color: color == selected
-                            ? Palette.lime
-                            : const Color(0x59FFFFFF),
-                        width: color == selected ? 4.w : 1,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-          ],
-        ),
-      ),
-    ],
-  );
 }

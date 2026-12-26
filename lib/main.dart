@@ -12,6 +12,7 @@ import 'core/game_audio.dart';
 import 'core/progress.dart';
 import 'core/updates.dart';
 import 'features/home/home_screen.dart';
+import 'features/match/scene/match_scene.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -25,8 +26,17 @@ Future<void> main() async {
   final updates = GitHubReleases.isAvailable ? Updates(GitHubReleases()) : null;
   runApp(BadmintonApp(progress: progress, audio: audio, updates: updates));
   unawaited(updates?.check());
+  if (progress.is3D) unawaited(_warmUp3D(progress));
   // Sounds load behind the menu so they don't delay the first frame.
   await audio.load();
+}
+
+/// A phone that can't cope with 3D gets the 2D game after two failed starts.
+Future<void> _warmUp3D(Progress progress) async {
+  await progress.begin3DStart();
+  await Graphics3D.start();
+  await Future<void>.delayed(const Duration(seconds: 3));
+  await progress.finish3DStart();
 }
 
 class BadmintonApp extends StatelessWidget {

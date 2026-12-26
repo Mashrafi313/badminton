@@ -1,0 +1,6 @@
+name: badminton_relay
+description: Passes messages between two phones that play over the internet.
+publish_to: none
+
+environment:
+  sdk: ^3.5.0

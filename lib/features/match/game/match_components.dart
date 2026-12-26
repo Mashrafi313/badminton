@@ -176,6 +176,7 @@ class PlayerComponent extends Component {
   final SoftShadow _shadow = SoftShadow(0.42);
   final Paint _reflection = Paint()..color = const Color(0x26000000);
   final Paint _aura = Paint()..style = PaintingStyle.stroke;
+  final Paint _swing = Paint();
   double _time = 0;
   double _spin = 1;
 
@@ -208,6 +209,7 @@ class PlayerComponent extends Component {
       x: me.x,
       height: me.height + hop,
       turn: turn.abs() < 0.12 ? 0.12 : turn,
+      spin: _spin * math.pi * 2,
       isCharged: me.energy >= 1,
       pose: pose,
     );
@@ -240,6 +242,39 @@ class PlayerComponent extends Component {
       ..scale(s * side.facing * frame.turn, -s);
     _painter.paint(canvas, frame.pose);
     canvas.restore();
+  }
+
+  /// The blur a fast racket leaves behind, for the 3D picture.
+  void paintSwing(Canvas canvas, CourtView view) {
+    final frame = replay ?? this.frame;
+    final trail = frame.pose.racketTrail;
+    if (trail.length < 3) return;
+    final points = [
+      for (final p in trail)
+        view.at(frame.x + p.dx * side.facing, frame.height + p.dy),
+    ];
+    // One ribbon that widens and brightens towards the racket.
+    final near = <Offset>[];
+    final far = <Offset>[];
+    for (var i = 0; i < points.length; i++) {
+      final before = points[math.max(0, i - 1)];
+      final after = points[math.min(points.length - 1, i + 1)];
+      final along = after - before;
+      final wide = view.scale * 0.13 * i / (points.length - 1);
+      final out = along.distance < 0.01
+          ? Offset.zero
+          : Offset(-along.dy, along.dx) / along.distance * wide;
+      near.add(points[i] + out);
+      far.add(points[i] - out);
+    }
+    canvas.drawPath(
+      Path()..addPolygon([...near, ...far.reversed], true),
+      _swing
+        ..shader = ui.Gradient.linear(points.first, points.last, const [
+          Color(0x00FFFFFF),
+          Color(0x59FFFFFF),
+        ]),
+    );
   }
 
   /// A wide shadow under the body and a small dark one under each foot.
@@ -353,12 +388,16 @@ class LandingMarker extends Component {
 }
 
 class ShuttleComponent extends Component {
-  ShuttleComponent(this._view, this._engine) : super(priority: 6);
+  ShuttleComponent(this._view, this._engine, {required this.color})
+    : super(priority: 6);
+
+  final Color color;
 
   static const int _trailLength = 16;
 
   /// Larger than life, so that it can be followed on a phone.
   static const double _size = 0.9;
+  static const double _lyingAngle = 0.3;
 
   final ViewGetter _view;
   final MatchEngine _engine;
@@ -384,11 +423,7 @@ class ShuttleComponent extends Component {
 
   static const _trickColor = Color(0xFFC77DFF);
 
-  static const _heatColors = [
-    Color(0xFFFFFFFF),
-    Color(0xFFFFA63D),
-    Color(0xFFFF4B3E),
-  ];
+  late final _heatColors = [color, Color(0xFFFFA63D), Color(0xFFFF4B3E)];
 
   static final Path _feathers = Path()
     ..moveTo(-0.03, -0.055)
@@ -411,6 +446,12 @@ class ShuttleComponent extends Component {
       if (_engine.phase == MatchPhase.serving) {
         _angle = -math.pi / 2;
         _turning = 0;
+      } else if (s.isOnFloor && s.vy <= 0) {
+        // Tips over and lies on its side, with the cork touching the floor.
+        final isRight = math.cos(_angle) >= 0;
+        _tumble(isRight ? -_lyingAngle : math.pi + _lyingAngle, dt);
+      } else if (s.speed > 0.5) {
+        _tumble(math.atan2(s.vy, s.vx), dt);
       }
     }
   }
@@ -447,7 +488,7 @@ class ShuttleComponent extends Component {
     final scale = view.scale;
     final frame = replay ?? this.frame;
     final color = frame.isTrick ? _trickColor : _heatColors[frame.heat];
-    _paintTrail(canvas, view, frame, color);
+    paintTrail(canvas, view);
 
     final height = frame.position.dy;
     final near = (1 - height / 7).clamp(0.3, 1.0);
@@ -477,12 +518,9 @@ class ShuttleComponent extends Component {
     canvas.restore();
   }
 
-  void _paintTrail(
-    Canvas canvas,
-    CourtView view,
-    ShuttleFrame frame,
-    Color color,
-  ) {
+  void paintTrail(Canvas canvas, CourtView view) {
+    final frame = replay ?? this.frame;
+    final color = frame.isTrick ? _trickColor : _heatColors[frame.heat];
     final trail = frame.trail;
     for (var i = 1; i < trail.length; i++) {
       final t = i / trail.length;
@@ -512,11 +550,11 @@ class ShuttleComponent extends Component {
     canvas
       ..drawPath(_feathers, _edge)
       ..drawCircle(const Offset(0.02, 0), 0.075, _edge)
-      ..drawPath(_feathers, _fill..color = const Color(0xFFFFFFFF));
+      ..drawPath(_feathers, _fill..color = color);
     // The quills go round as the shuttle spins.
     _line
       ..strokeWidth = 0.014
-      ..color = const Color(0xFF9FB2C6);
+      ..color = Color.lerp(color, const Color(0xFF3F658D), 0.5)!;
     for (var i = 0; i < 4; i++) {
       final y = math.cos((roll + i * math.pi / 4) % math.pi) * 0.13;
       canvas.drawLine(Offset(-0.03, y * 0.4), Offset(-0.27, y), _line);

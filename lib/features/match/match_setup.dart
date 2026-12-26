@@ -1,6 +1,5 @@
 import '../../core/catalog.dart';
 import '../../core/character.dart';
-import 'domain/athlete.dart';
 import 'domain/match_engine.dart';
 
 /// Everything chosen before a match starts.
@@ -12,9 +11,9 @@ class MatchSetup {
     required this.rightName,
     required this.rightLook,
     required this.arena,
-    this.leftStats = const AthleteStats(),
     this.mode = MatchMode.versus,
     this.points = 7,
+    this.bestOf = 1,
     this.aiSkill,
     this.tourIndex,
     this.moveAssist = false,
@@ -28,9 +27,12 @@ class MatchSetup {
   final String rightName;
   final AthleteLook rightLook;
   final Arena arena;
-  final AthleteStats leftStats;
   final MatchMode mode;
   final int points;
+
+  /// How many games a match can take, such as three for professionals.
+  final int bestOf;
+  int get gamesToWin => bestOf ~/ 2 + 1;
 
   /// Null when a second person plays the right side.
   final double? aiSkill;

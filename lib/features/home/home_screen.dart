@@ -7,17 +7,17 @@ import '../../app/scaling.dart';
 import '../../app/widgets.dart';
 import '../../core/catalog.dart';
 import '../../core/game_audio.dart';
+import '../../core/internet_link.dart';
 import '../../core/peer_link.dart';
 import '../bluetooth/lobby_screen.dart';
 import '../characters/character_editor_screen.dart';
 import '../characters/character_screen.dart';
-import '../match/game/arena_painter.dart';
-import '../match/game/court_view.dart';
 import '../match/ui/match_screen.dart';
 import '../match/ui/setups.dart';
 import '../shop/shop_screen.dart';
 import '../tour/tour_screen.dart';
 import '../tournament/tournament_screen.dart';
+import 'arena_backdrop.dart';
 import 'athlete_preview.dart';
 import 'match_options_screen.dart';
 import 'settings_dialog.dart';
@@ -41,7 +41,7 @@ class HomeScreen extends StatelessWidget {
       body: Stack(
         fit: StackFit.expand,
         children: [
-          const RepaintBoundary(child: CustomPaint(painter: _Backdrop())),
+          const RepaintBoundary(child: ArenaBackdrop()),
           SafeArea(
             minimum: EdgeInsets.all(16.r),
             child: Row(
@@ -154,9 +154,11 @@ class HomeScreen extends StatelessWidget {
                           ),
                           _ModeTile(
                             title: 'Tournament',
-                            subtitle: progress.tournament == null
+                            subtitle: progress.tournament != null
+                                ? 'Continue playing'
+                                : progress.trophies.isEmpty
                                 ? 'Win the trophy'
-                                : 'Continue playing',
+                                : '${progress.trophies.length} won so far',
                             icon: Icons.leaderboard_rounded,
                             color: Palette.gold,
                             large: true,
@@ -188,17 +190,21 @@ class HomeScreen extends StatelessWidget {
                       Expanded(
                         flex: 4,
                         child: _TileRow([
-                          if (PhoneLink.isAvailable)
+                          if (PeerRoute.available.isNotEmpty)
                             _ModeTile(
                               title: 'Two players',
-                              subtitle: 'Connect two phones',
+                              subtitle: InternetLink.isAvailable
+                                  ? 'Play anyone online'
+                                  : 'Connect two phones',
                               icon: Icons.people_alt_rounded,
                               color: const Color(0xFFB79BFF),
                               onTap: () => open(const LobbyScreen()),
                             ),
                           _ModeTile(
                             title: 'Shop',
-                            subtitle: 'Rackets, outfits',
+                            subtitle: progress.isRacketWorn
+                                ? 'Repair your racket'
+                                : 'Rackets, dress, shoes',
                             icon: Icons.storefront_rounded,
                             color: Palette.gold,
                             onTap: () => open(const ShopScreen()),
@@ -215,17 +221,6 @@ class HomeScreen extends StatelessWidget {
       ),
     );
   }
-}
-
-class _Backdrop extends CustomPainter {
-  const _Backdrop();
-
-  @override
-  void paint(Canvas canvas, Size size) =>
-      paintArena(canvas, CourtView(size), Arena.beach);
-
-  @override
-  bool shouldRepaint(_Backdrop old) => false;
 }
 
 class _TileRow extends StatelessWidget {

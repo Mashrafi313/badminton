@@ -8,7 +8,9 @@ import 'package:badminton/core/game_audio.dart';
 import 'package:badminton/core/progress.dart';
 import 'package:badminton/features/match/ui/setups.dart';
 import 'package:badminton/features/tournament/tournament.dart';
+import 'package:badminton/features/tournament/tournament_rewards.dart';
 import 'package:badminton/features/tournament/tournament_screen.dart';
+import 'package:badminton/features/tournament/pro_tour.dart';
 import 'package:badminton/features/tournament/trophy.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
@@ -35,6 +37,28 @@ Tournament _playTo(Stage? until) {
         (t.entrants[f.home].isPerson
                 ? t.record(t.next!, 7, 3)
                 : t.record(t.next!, 3, 7))
+            .skipComputerMatches(random);
+  }
+  return t;
+}
+
+/// Loses the first match of the Vietnam Open.
+Tournament _lostEvent(Progress progress) {
+  final ranking = WorldRanking.of(progress);
+  final random = Random(2);
+  var t = Tournament.forEvent(
+    proEvents[1],
+    field: ranking.fieldFor(proEvents[1]),
+    me: ranking.me,
+    matchPoints: 7,
+    random: random,
+  ).skipComputerMatches(random);
+  while (!t.isOver) {
+    final f = t.fixtures[t.next!];
+    t =
+        (t.entrants[f.home].isPerson
+                ? t.record(t.next!, 1, 2)
+                : t.record(t.next!, 2, 1))
             .skipComputerMatches(random);
   }
   return t;
@@ -81,8 +105,18 @@ void main() {
         size,
         trophies: ['easy', 'easy', 'pro'],
       );
+      await tester.tap(find.text('History'));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
       expect(find.byType(TrophyShelf), findsOneWidget);
       expect(find.text('Easy ×2'), findsOneWidget);
+      expect(find.text('tournaments won of 3 played'), findsOneWidget);
+      await tester.tap(find.byType(BackButton));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      await tester.tap(find.text('Your own'));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
       await tester.tap(find.text('Start tournament'));
       await tester.pump(const Duration(seconds: 1));
       expect(
@@ -90,6 +124,32 @@ void main() {
         hasLength(32),
       );
       expect(find.text('The best two go through'), findsOneWidget);
+    });
+
+    testWidgets('a pro event is entered and ends on $name', (tester) async {
+      final progress = await pump(tester, size);
+      await tester.tap(find.text('Pro tour'));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.text('World number 45'), findsOneWidget);
+      await tester.tap(find.text('Enter').first);
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      final entered = Tournament.tryDecode(progress.tournament)!;
+      expect(entered.event, proEvents.first);
+      expect(find.text('Bangladesh International'), findsOneWidget);
+
+      final lost = _lostEvent(progress);
+      finishTournament(progress, lost, DateTime(2026, 12, 26));
+      progress.setTournament(lost.encode());
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.text('You reached the Round of 32'), findsOneWidget);
+      await tester.tap(find.byTooltip('Tournament history'));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.text('Vietnam Open'), findsOneWidget);
+      expect(find.text('You: Round of 32'), findsOneWidget);
+      expect(find.textContaining('26 Dec 2026'), findsOneWidget);
     });
 
     testWidgets('every stage fits $name', (tester) async {

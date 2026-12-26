@@ -9,6 +9,8 @@ import '../../core/character.dart';
 import '../../core/peer_link.dart';
 import '../home/athlete_preview.dart';
 import '../match/ui/match_screen.dart';
+import '../shop/arena_picker.dart';
+import '../shop/racket_care.dart';
 import '../match/ui/setups.dart';
 import 'peer_match.dart';
 import 'talk_button.dart';
@@ -19,6 +21,7 @@ class LobbyScreen extends StatefulWidget {
     this.player,
     this.friend,
     this.points = 7,
+    this.arena,
     this.onResult,
     super.key,
   });
@@ -29,6 +32,9 @@ class LobbyScreen extends StatefulWidget {
   /// Who the friend plays, when a tournament has already decided it.
   final Character? friend;
   final int points;
+
+  /// Where to play, when a tournament has already decided it.
+  final Arena? arena;
   final void Function(int left, int right)? onResult;
 
   @override
@@ -37,31 +43,34 @@ class LobbyScreen extends StatefulWidget {
 
 class _LobbyScreenState extends State<LobbyScreen> {
   PeerMatch? _peer;
-  PeerRoute _route = PeerRoute.wifi;
+  PeerRoute _route = PeerRoute.available.firstOrNull ?? PeerRoute.wifi;
   bool _inMatch = false;
   late int _points = widget.points;
-  Arena _arena = Arena.village;
+  late Arena _arena = widget.arena ?? Arena.village;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     _peer ??= _createPeer();
+    _peer!.setWorn(AppScope.progressOf(context).isRacketWorn);
   }
 
   PeerMatch _createPeer() {
     final progress = AppScope.progressOf(context);
     final me = widget.player ?? progress.character;
     return PeerMatch(
-      link: PhoneLink(_route),
-      // Sent as they look now, including shop outfits.
-      me: Character(
-        id: me.id,
-        name: me.name,
-        gender: me.gender,
-        look: progress.dressed(me),
-      ),
-      moveAssist: progress.moveAssist,
-    )..addListener(_onChange);
+        link: _route.open(),
+        // Sent as they look now, including shop outfits.
+        me: Character(
+          id: me.id,
+          name: me.name,
+          gender: me.gender,
+          look: progress.dressed(me),
+        ),
+        moveAssist: progress.moveAssist,
+      )
+      ..setWorn(progress.isRacketWorn)
+      ..addListener(_onChange);
   }
 
   void _chooseRoute(PeerRoute route) {
@@ -115,60 +124,109 @@ class _LobbyScreenState extends State<LobbyScreen> {
       title: 'Two players',
       child: Padding(
         padding: EdgeInsets.only(bottom: 16.h),
-        child: switch (peer.stage) {
-          // The phone with the tournament table has to run its matches.
-          PeerStage.idle => _Choose(
-            route: _route,
-            onRoute: _chooseRoute,
-            onHost: peer.host,
-            onJoin: widget.friend == null ? peer.scan : null,
-          ),
-          PeerStage.hosting => _Status(
-            title: 'Waiting for a friend',
-            body:
-                'On the other phone, open Two players, choose '
-                '${_route.label}, tap Join, then pick "${peer.phoneName}".',
-            busy: true,
-            action: 'Cancel',
-            onAction: peer.leave,
-          ),
-          PeerStage.scanning => _DeviceList(peer: peer),
-          PeerStage.connecting => _Status(
-            title: 'Connecting',
-            body: switch (_route) {
-              PeerRoute.wifi => 'Keep both phones on the same Wi-Fi.',
-              PeerRoute.bluetooth => 'Keep the two phones close together.',
-            },
-            busy: true,
-            action: 'Cancel',
-            onAction: peer.leave,
-          ),
-          PeerStage.connected => _Ready(
-            peer: peer,
-            friend: widget.friend,
-            points: _points,
-            arena: _arena,
-            onPoints: (p) => setState(() => _points = p),
-            onArena: (a) => setState(() => _arena = a),
-          ),
-          PeerStage.failed => _Status(
-            title: 'Could not connect',
-            body: _explain(peer.failure),
-            action: 'Try again',
-            onAction: peer.leave,
-          ),
-          PeerStage.lost => _Status(
-            title: 'Your friend left',
-            body: 'The connection to the other phone has ended.',
-            action: 'OK',
-            onAction: peer.leave,
-          ),
-        },
+        child: Column(
+          children: [
+            const RacketNotice(),
+            Expanded(
+              child: switch (peer.stage) {
+                // The phone with the tournament table has to run its matches.
+                PeerStage.idle => _Choose(
+                  route: _route,
+                  onRoute: _chooseRoute,
+                  onHost: peer.host,
+                  onJoin: widget.friend == null ? _join : null,
+                  onAnyone:
+                      _route == PeerRoute.internet && widget.friend == null
+                      ? peer.scan
+                      : null,
+                ),
+                PeerStage.hosting when _route == PeerRoute.internet => _Status(
+                  title: 'Room code: ${peer.phoneName}',
+                  body:
+                      'Send this code to your friend. On their phone, open '
+                      'Two players, choose Internet, tap Join and type it in.',
+                  busy: true,
+                  action: 'Cancel',
+                  onAction: peer.leave,
+                ),
+                PeerStage.scanning when _route == PeerRoute.internet => _Status(
+                  title: 'Looking for a player',
+                  body:
+                      'You will play the next person who is looking too. '
+                      'This can take a while.',
+                  busy: true,
+                  action: 'Cancel',
+                  onAction: peer.leave,
+                ),
+                PeerStage.hosting => _Status(
+                  title: 'Waiting for a friend',
+                  body:
+                      'On the other phone, open Two players, choose '
+                      '${_route.label}, tap Join, then pick "${peer.phoneName}".',
+                  busy: true,
+                  action: 'Cancel',
+                  onAction: peer.leave,
+                ),
+                PeerStage.scanning => _DeviceList(peer: peer),
+                PeerStage.connecting => _Status(
+                  title: 'Connecting',
+                  body: switch (_route) {
+                    PeerRoute.wifi => 'Keep both phones on the same Wi-Fi.',
+                    PeerRoute.bluetooth =>
+                      'Keep the two phones close together.',
+                    PeerRoute.internet => 'This takes a few seconds.',
+                  },
+                  busy: true,
+                  action: 'Cancel',
+                  onAction: peer.leave,
+                ),
+                PeerStage.connected => _Ready(
+                  peer: peer,
+                  friend: widget.friend,
+                  points: _points,
+                  arena: _arena,
+                  isArenaFixed: widget.arena != null,
+                  onPoints: (p) => setState(() => _points = p),
+                  onArena: (a) => setState(() => _arena = a),
+                ),
+                PeerStage.failed => _Status(
+                  title: 'Could not connect',
+                  body: _explain(peer.failure),
+                  action: 'Try again',
+                  onAction: peer.leave,
+                ),
+                PeerStage.lost => _Status(
+                  title: 'Your friend left',
+                  body: 'The connection to the other phone has ended.',
+                  action: 'OK',
+                  onAction: peer.leave,
+                ),
+              },
+            ),
+          ],
+        ),
       ),
     );
   }
 
+  Future<void> _join() async {
+    final peer = _peer!;
+    if (_route != PeerRoute.internet) return peer.scan();
+    final code = await showDialog<String>(
+      context: context,
+      builder: (_) => const _CodeDialog(),
+    );
+    if (code == null || !mounted) return;
+    peer
+      ..isHost = false
+      ..join(PeerDevice(name: code, address: code, paired: false));
+  }
+
   String _explain(String reason) => switch (reason) {
+    'noInternet' =>
+      'Check that this phone is connected to the internet, then try again.',
+    'noRoom' => 'No room has that code. Check it with your friend.',
+    'nobody' => 'Nobody joined. Try again a little later.',
     'permission' =>
       'Allow Nearby devices for Badminton in your phone settings. On older '
           'phones this is called Location.',
@@ -186,6 +244,7 @@ class _LobbyScreenState extends State<LobbyScreen> {
         'Turn Wi-Fi off and on again on both phones, then try again.',
       PeerRoute.bluetooth =>
         'Turn Bluetooth off and on again on both phones, then try again.',
+      PeerRoute.internet => 'Something went wrong. Try again.',
     },
   };
 }
@@ -196,6 +255,7 @@ class _Choose extends StatelessWidget {
     required this.onRoute,
     required this.onHost,
     required this.onJoin,
+    this.onAnyone,
   });
 
   final PeerRoute route;
@@ -203,13 +263,16 @@ class _Choose extends StatelessWidget {
   final VoidCallback onHost;
   final VoidCallback? onJoin;
 
+  /// Plays a stranger. Only over the internet.
+  final VoidCallback? onAnyone;
+
   @override
   Widget build(BuildContext context) => Column(
     spacing: 10.h,
     children: [
       ChoiceRow(
         label: 'Connect',
-        options: {for (final r in PeerRoute.values) r: r.label},
+        options: {for (final r in PeerRoute.available) r: r.label},
         selected: route,
         onSelected: onRoute,
       ),
@@ -218,11 +281,22 @@ class _Choose extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           spacing: 16.r,
           children: [
+            if (onAnyone case final onAnyone?)
+              Expanded(
+                child: BigChoice(
+                  icon: Icons.public_rounded,
+                  title: 'Play anyone',
+                  subtitle: 'Meet another player online',
+                  onTap: onAnyone,
+                ),
+              ),
             Expanded(
               child: BigChoice(
                 icon: Icons.wifi_tethering_rounded,
                 title: 'Host',
-                subtitle: 'Start here on the first phone',
+                subtitle: route == PeerRoute.internet
+                    ? 'Get a code for a friend'
+                    : 'Start here on the first phone',
                 onTap: onHost,
               ),
             ),
@@ -232,15 +306,62 @@ class _Choose extends StatelessWidget {
                   icon: switch (route) {
                     PeerRoute.wifi => Icons.wifi_find_rounded,
                     PeerRoute.bluetooth => Icons.bluetooth_searching_rounded,
+                    PeerRoute.internet => Icons.dialpad_rounded,
                   },
                   title: 'Join',
-                  subtitle: 'Find the phone that is hosting',
+                  subtitle: route == PeerRoute.internet
+                      ? 'Type a friend\'s code'
+                      : 'Find the phone that is hosting',
                   onTap: onJoin,
                 ),
               ),
           ],
         ),
       ),
+    ],
+  );
+}
+
+class _CodeDialog extends StatefulWidget {
+  const _CodeDialog();
+
+  @override
+  State<_CodeDialog> createState() => _CodeDialogState();
+}
+
+class _CodeDialogState extends State<_CodeDialog> {
+  final TextEditingController _code = TextEditingController();
+
+  @override
+  void dispose() {
+    _code.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    final code = _code.text.trim().toUpperCase();
+    if (code.isNotEmpty) Navigator.of(context).pop(code);
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    // Leaves room for the keyboard on a phone held sideways.
+    scrollable: true,
+    title: const Text('Room code'),
+    content: TextField(
+      controller: _code,
+      autofocus: true,
+      autocorrect: false,
+      maxLength: 5,
+      textCapitalization: TextCapitalization.characters,
+      onSubmitted: (_) => _submit(),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.of(context).pop(),
+        child: const Text('Cancel'),
+      ),
+      TextButton(onPressed: _submit, child: const Text('Join')),
     ],
   );
 }
@@ -373,6 +494,7 @@ class _Ready extends StatelessWidget {
     required this.friend,
     required this.points,
     required this.arena,
+    required this.isArenaFixed,
     required this.onPoints,
     required this.onArena,
   });
@@ -381,6 +503,7 @@ class _Ready extends StatelessWidget {
   final Character? friend;
   final int points;
   final Arena arena;
+  final bool isArenaFixed;
   final ValueChanged<int> onPoints;
   final ValueChanged<Arena> onArena;
 
@@ -417,14 +540,10 @@ class _Ready extends StatelessWidget {
                                 selected: points,
                                 onSelected: onPoints,
                               ),
-                            ChoiceRow(
-                              label: 'Arena',
-                              options: {
-                                for (final a in Arena.values) a: a.label,
-                              },
-                              selected: arena,
-                              onSelected: onArena,
-                            ),
+                            if (isArenaFixed)
+                              Text('This tournament is at ${arena.label}')
+                            else
+                              ArenaRow(selected: arena, onSelected: onArena),
                           ],
                         ),
                       ),

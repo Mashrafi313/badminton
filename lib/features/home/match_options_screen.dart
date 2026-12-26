@@ -9,6 +9,7 @@ import '../../core/character.dart';
 import '../characters/character_screen.dart';
 import '../match/ui/match_screen.dart';
 import '../match/ui/setups.dart';
+import '../shop/arena_picker.dart';
 import 'athlete_preview.dart';
 
 /// Chooses both players and the rules before a match.
@@ -111,13 +112,15 @@ class _MatchOptionsScreenState extends State<MatchOptionsScreen> {
                               selected: _points,
                               onSelected: (p) => setState(() => _points = p),
                             ),
-                            ChoiceRow(
-                              label: 'Arena',
-                              options: {
-                                for (final a in Arena.values) a: a.label,
-                              },
+                            ArenaRow(
                               selected: _arena,
                               onSelected: (a) => setState(() => _arena = a),
+                            ),
+                            ColorRow(
+                              label: 'Shuttle',
+                              colors: shuttleColors,
+                              selected: progress.shuttleColor,
+                              onSelected: progress.setShuttleColor,
                             ),
                           ],
                         ),

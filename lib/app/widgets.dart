@@ -105,9 +105,17 @@ class StarRow extends StatelessWidget {
 
 /// A back button, a title and the coin balance above a page's content.
 class PageFrame extends StatelessWidget {
-  const PageFrame({required this.title, required this.child, super.key});
+  const PageFrame({
+    required this.title,
+    required this.child,
+    this.action,
+    super.key,
+  });
 
   final String title;
+
+  /// A button beside the coins.
+  final Widget? action;
   final Widget child;
 
   @override
@@ -133,6 +141,7 @@ class PageFrame extends StatelessWidget {
                     ),
                   ),
                 ),
+                ?action,
                 CoinCount(AppScope.progressOf(context).coins),
               ],
             ),
@@ -183,6 +192,63 @@ class ChoiceRow<T> extends StatelessWidget {
                   color: key == selected ? Palette.ink : Palette.text,
                 ),
                 onSelected: (_) => onSelected(key),
+              ),
+          ],
+        ),
+      ),
+    ],
+  );
+}
+
+/// A label followed by colours of which exactly one is chosen.
+class ColorRow extends StatelessWidget {
+  const ColorRow({
+    required this.label,
+    required this.colors,
+    required this.selected,
+    required this.onSelected,
+    super.key,
+  });
+
+  final String label;
+  final List<Color> colors;
+  final Color selected;
+  final ValueChanged<Color> onSelected;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    children: [
+      SizedBox(
+        width: 70.w,
+        child: Text(label, style: const TextStyle(fontWeight: FontWeight.w800)),
+      ),
+      Expanded(
+        child: Wrap(
+          children: [
+            for (final (i, color) in colors.indexed)
+              Semantics(
+                button: true,
+                selected: color == selected,
+                label: '$label ${i + 1}',
+                child: InkResponse(
+                  radius: 24.r,
+                  onTap: () => onSelected(color),
+                  child: Container(
+                    width: 34.w,
+                    height: 34.h,
+                    margin: EdgeInsets.all(7.r),
+                    decoration: BoxDecoration(
+                      color: color,
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: color == selected
+                            ? Palette.lime
+                            : const Color(0x59FFFFFF),
+                        width: color == selected ? 4.w : 1,
+                      ),
+                    ),
+                  ),
+                ),
               ),
           ],
         ),

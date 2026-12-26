@@ -28,7 +28,6 @@ MatchSetup tourSetup(Progress progress, int index) {
     title: 'World tour',
     leftName: progress.character.name,
     leftLook: progress.look,
-    leftStats: progress.stats,
     rightName: rival.name,
     rightLook: _rivalLook(progress.character, rival),
     arena: opponent.arena,
@@ -50,7 +49,6 @@ MatchSetup quickSetup(
   title: 'Quick match',
   leftName: player.name,
   leftLook: progress.dressed(player),
-  leftStats: progress.stats,
   rightName: rival.name,
   rightLook: _rivalLook(player, rival),
   arena: arena,
@@ -64,7 +62,6 @@ MatchSetup endlessSetup(Progress progress) => MatchSetup(
   mode: MatchMode.endless,
   leftName: progress.character.name,
   leftLook: progress.look,
-  leftStats: progress.stats,
   rightName: 'Coach',
   rightLook: const AthleteLook(
     hairStyle: HairStyle.bald,

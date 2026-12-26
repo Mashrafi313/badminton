@@ -16,7 +16,7 @@ class _Series {
   double get averageRally => hits / points;
 }
 
-_Series _play(double leftSkill, double rightSkill, {int matches = 20}) {
+_Series _play(double leftSkill, double rightSkill, {int matches = 60}) {
   final series = _Series();
   for (var seed = 0; seed < matches; seed++) {
     final random = Random(seed);
@@ -54,16 +54,16 @@ void main() {
       // ignore: avoid_print
       print(
         'skill $skill: rally ${s.averageRally.toStringAsFixed(1)} '
-        '${s.reasons} left ${s.leftWins}/20 '
-        '${(s.seconds / 20).toStringAsFixed(0)}s per match',
+        '${s.reasons} left ${s.leftWins}/60 '
+        '${(s.seconds / 60).toStringAsFixed(0)}s per match',
       );
       expect(s.averageRally, inInclusiveRange(3, 20));
-      expect(s.leftWins, inInclusiveRange(4, 16));
+      expect(s.leftWins, inInclusiveRange(18, 42));
     });
   }
 
   test('the more skilled player usually wins', () {
-    expect(_play(0.7, 0.25).leftWins, greaterThanOrEqualTo(16));
-    expect(_play(0.25, 0.7).leftWins, lessThanOrEqualTo(4));
+    expect(_play(0.7, 0.25).leftWins, greaterThanOrEqualTo(50));
+    expect(_play(0.25, 0.7).leftWins, lessThanOrEqualTo(10));
   });
 }

@@ -38,13 +38,15 @@ class _TournamentProgressState extends State<TournamentProgress> {
     ),
     child: Column(
       children: [
-        ChoiceRow(
-          label: 'Show',
-          options: const {false: 'Groups', true: 'Knockout'},
-          selected: _showsKnockout,
-          onSelected: (value) => setState(() => _showsKnockout = value),
-        ),
-        SizedBox(height: 6.h),
+        if (widget.tournament.hasGroups) ...[
+          ChoiceRow(
+            label: 'Show',
+            options: const {false: 'Groups', true: 'Knockout'},
+            selected: _showsKnockout,
+            onSelected: (value) => setState(() => _showsKnockout = value),
+          ),
+          SizedBox(height: 6.h),
+        ],
         Expanded(
           child: _showsKnockout
               ? _Bracket(widget.tournament)
