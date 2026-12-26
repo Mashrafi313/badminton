@@ -1,13 +1,16 @@
 import 'dart:ui';
 
+import 'package:badminton/core/catalog.dart';
 import 'package:badminton/core/progress.dart';
 import 'package:badminton/features/match/domain/athlete.dart';
 import 'package:badminton/features/match/domain/court.dart';
 import 'package:badminton/features/match/domain/match_engine.dart';
+import 'package:badminton/features/match/scene/arena_model.dart';
 import 'package:badminton/features/match/scene/net_model.dart';
 import 'package:badminton/features/match/scene/scene_camera.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:vector_math/vector_math.dart';
 
 void main() {
   test('the net bulges where it is hit and then hangs still again', () {
@@ -25,6 +28,16 @@ void main() {
     // The top row is tied to the tape.
     for (var p = 0; p < NetCloth.columns * 3; p++) {
       expect(cloth.points[p], cloth.rest[p]);
+    }
+  });
+
+  test('painted light is brightest on top and never goes dark', () {
+    for (final arena in Arena.values) {
+      final light = ArenaLight.of(arena);
+      final top = light.on(Vector3(0, 1, 0));
+      final below = light.on(Vector3(0, -1, 0));
+      expect(top.y, greaterThan(below.y * 2));
+      expect(below.y, greaterThan(0));
     }
   });
 

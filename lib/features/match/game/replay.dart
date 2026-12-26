@@ -33,6 +33,23 @@ class PlayerFrame {
     pose: pose.copy(),
     spin: spin,
   );
+
+  static PlayerFrame lerp(PlayerFrame a, PlayerFrame b, double t) =>
+      PlayerFrame(
+        x: lerpDouble(a.x, b.x, t)!,
+        height: lerpDouble(a.height, b.height, t)!,
+        turn: lerpDouble(a.turn, b.turn, t)!,
+        isCharged: a.isCharged,
+        pose: AthletePose.lerp(a.pose, b.pose, t),
+        spin: _lerpAngle(a.spin, b.spin, t),
+      );
+}
+
+/// Goes the short way round, because angles jump after a full turn.
+double _lerpAngle(double a, double b, double t) {
+  const full = math.pi * 2;
+  final gap = (b - a + math.pi) % full - math.pi;
+  return a + gap * t;
 }
 
 /// Everything needed to draw the shuttle at one instant.
@@ -64,6 +81,17 @@ class ShuttleFrame {
     isTrick: isTrick,
     trail: List.of(trail),
   );
+
+  static ShuttleFrame lerp(ShuttleFrame a, ShuttleFrame b, double t) =>
+      ShuttleFrame(
+        position: Offset.lerp(a.position, b.position, t)!,
+        speed: lerpDouble(a.speed, b.speed, t)!,
+        angle: _lerpAngle(a.angle, b.angle, t),
+        roll: lerpDouble(a.roll, b.roll, t)!,
+        heat: a.heat,
+        isTrick: a.isTrick,
+        trail: a.trail,
+      );
 }
 
 class ReplayFrame {
@@ -73,6 +101,18 @@ class ReplayFrame {
   final PlayerFrame left;
   final PlayerFrame right;
   final ShuttleFrame shuttle;
+
+  /// The picture at [time], somewhere between [a] and [b].
+  static ReplayFrame between(ReplayFrame a, ReplayFrame b, double time) {
+    final gap = b.time - a.time;
+    final t = gap <= 0 ? 1.0 : ((time - a.time) / gap).clamp(0.0, 1.0);
+    return ReplayFrame(
+      time,
+      PlayerFrame.lerp(a.left, b.left, t),
+      PlayerFrame.lerp(a.right, b.right, t),
+      ShuttleFrame.lerp(a.shuttle, b.shuttle, t),
+    );
+  }
 }
 
 /// Remembers the last seconds of play and shows them again in slow motion.
@@ -128,10 +168,11 @@ class Replay {
       stop();
       return null;
     }
-    return _frames.firstWhere(
-      (f) => f.time >= _position,
-      orElse: () => _frames.last,
-    );
+    // Slow motion needs more pictures than were recorded, so blend them.
+    final next = _frames.indexWhere((f) => f.time >= _position);
+    if (next < 0) return _frames.last;
+    if (next == 0) return _frames.first;
+    return ReplayFrame.between(_frames[next - 1], _frames[next], _position);
   }
 
   void stop() {

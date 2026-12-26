@@ -97,6 +97,24 @@ class AthletePose {
     ..reachAcross = reachAcross
     ..racketTrail.addAll(racketTrail);
 
+  static AthletePose lerp(AthletePose a, AthletePose b, double t) {
+    double mix(double from, double to) => from + (to - from) * t;
+    return AthletePose()
+      ..pelvis = Offset.lerp(a.pelvis, b.pelvis, t)!
+      ..lean = mix(a.lean, b.lean)
+      ..twist = mix(a.twist, b.twist)
+      ..gaze = mix(a.gaze, b.gaze)
+      ..nearFoot = FootPose.lerp(a.nearFoot, b.nearFoot, t)
+      ..farFoot = FootPose.lerp(a.farFoot, b.farFoot, t)
+      ..racketArm = ArmPose.lerp(a.racketArm, b.racketArm, t)
+      ..offArm = ArmPose.lerp(a.offArm, b.offArm, t)
+      ..sway = mix(a.sway, b.sway)
+      ..cheer = mix(a.cheer, b.cheer)
+      ..sad = mix(a.sad, b.sad)
+      ..reachAcross = mix(a.reachAcross, b.reachAcross)
+      ..racketTrail.addAll(a.racketTrail);
+  }
+
   /// A point on the body, given in metres along and up the spine.
   Offset onBody(double x, double y) {
     final r = lean * math.pi / 180;

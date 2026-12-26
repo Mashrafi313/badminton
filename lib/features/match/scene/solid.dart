@@ -207,6 +207,38 @@ class Solid {
     _cap(rings.last.reversed.toList(), _add(points.last, paint, null));
   }
 
+  /// Mixes the light into the colours, for shapes that never turn. Drawn with
+  /// an [UnlitMaterial], they look lit without any work for each pixel.
+  /// [brightness] is the light on a surface that faces the given way.
+  void bake(Vector3 Function(Vector3 normal) brightness) {
+    final normals = _normals();
+    for (var i = 0; i < _count; i++) {
+      final light = brightness(normals[i]);
+      _colors[i * 4] *= light.x;
+      _colors[i * 4 + 1] *= light.y;
+      _colors[i * 4 + 2] *= light.z;
+    }
+  }
+
+  /// The way each corner faces: the average of the faces that share it.
+  List<Vector3> _normals() {
+    final normals = [for (var i = 0; i < _count; i++) Vector3.zero()];
+    Vector3 point(int i) => Vector3(
+      _positions[i * 3],
+      _positions[i * 3 + 1],
+      _positions[i * 3 + 2],
+    );
+    for (var t = 0; t < _indices.length; t += 3) {
+      final corners = _indices.sublist(t, t + 3);
+      final a = point(corners[0]);
+      final face = (point(corners[1]) - a).cross(point(corners[2]) - a);
+      for (final corner in corners) {
+        normals[corner].add(face);
+      }
+    }
+    return [for (final n in normals) n..normalize()];
+  }
+
   MeshGeometry build() => MeshGeometry.fromArrays(
     positions: Float32List.fromList(_positions),
     colors: Float32List.fromList(_colors),

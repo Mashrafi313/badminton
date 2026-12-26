@@ -24,6 +24,17 @@ class ArenaLight {
   /// Light that comes from all around, such as from the sky.
   final double fill;
 
+  /// The light that a matt surface facing [normal] sends back, worked out like
+  /// the 3D engine does it. Its surroundings are brighter above than below.
+  Vector3 on(Vector3 normal) {
+    final (x, y, z) = direction;
+    final towardsLight = -Vector3(x, y, z).normalized();
+    final direct = strength / math.pi * math.max(0.0, normal.dot(towardsLight));
+    final around = fill * (0.6 + 0.32 * normal.y);
+    final tint = Solid.linear(color);
+    return Vector3(tint.x, tint.y, tint.z) * direct + Vector3.all(around);
+  }
+
   static ArenaLight of(Arena arena) => switch (arena) {
     Arena.hall => const ArenaLight(
       color: Color(0xFFFFF6E8),
@@ -79,7 +90,11 @@ class ArenaLight {
 /// Everything around the players, built from code. It never moves, apart from
 /// the people watching.
 class ArenaModel {
-  ArenaModel(this.arena, this._solid) {
+  /// Without a [material], the light is painted on. That is much faster, but
+  /// leaves no room for real shadows.
+  ArenaModel(this.arena, {Material? material})
+    : _isPainted = material == null,
+      _solid = material ?? UnlitMaterial() {
     _court();
     switch (arena) {
       case Arena.hall:
@@ -108,6 +123,7 @@ class ArenaModel {
 
   final Arena arena;
   final Material _solid;
+  final bool _isPainted;
   final Node node = Node(name: 'arena');
   final math.Random _random = math.Random(4);
   final Solid _ground = Solid();
@@ -124,6 +140,12 @@ class ArenaModel {
 
   void _finish() {
     final glowing = UnlitMaterial()..doubleSided = true;
+    if (_isPainted) {
+      final light = ArenaLight.of(arena);
+      for (final solid in [_ground, _scenery, ..._crowd]) {
+        solid.bake(light.on);
+      }
+    }
     node
       ..add(_ground.node(_solid)..shadowCastingMode = ShadowCastingMode.off)
       ..add(_scenery.node(_solid)..shadowCastingMode = ShadowCastingMode.off)
@@ -210,7 +232,9 @@ class ArenaModel {
     }
   }
 
-  void _person(Vector3 feet, {bool isSeated = false}) {
+  /// Someone [isFar] away is made of fewer pieces on slow phones.
+  void _person(Vector3 feet, {bool isSeated = false, bool isFar = false}) {
+    final isSimple = isFar && _isPainted;
     const shirts = [
       Color(0xFFD9534F),
       Color(0xFF3F7FD0),
@@ -249,23 +273,25 @@ class ArenaModel {
         ],
         shirt,
         at: at,
-        sides: 7,
+        sides: isSimple ? 5 : 7,
+        // The head hides the hole at the top.
+        isClosed: !isSimple,
       )
       ..ball(
         Vector3(0, base + 0.67, 0),
         Vector3(0.1, 0.125, 0.11),
         _pick(skins),
         at: at,
-        sides: 7,
-        rows: 5,
+        sides: isSimple ? 5 : 7,
+        rows: isSimple ? 3 : 5,
       )
       ..ball(
         Vector3(0, base + 0.715, 0.025),
         Vector3(0.112, 0.105, 0.112),
         _pick(hairs),
         at: at,
-        sides: 7,
-        rows: 4,
+        sides: isSimple ? 5 : 7,
+        rows: isSimple ? 2 : 4,
       );
   }
 
@@ -300,6 +326,7 @@ class ArenaModel {
         _person(
           Vector3(x + _between(-0.07, 0.07), y, z + 0.55),
           isSeated: true,
+          isFar: row >= 2,
         );
       }
     }

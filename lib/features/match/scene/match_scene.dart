@@ -13,6 +13,7 @@ import '../domain/court.dart';
 import '../game/replay.dart';
 import 'arena_model.dart';
 import 'athlete_model.dart';
+import 'ground_shade.dart';
 import 'net_model.dart';
 import 'scene_camera.dart';
 import 'shuttle_model.dart';
@@ -34,6 +35,17 @@ abstract final class Graphics3D {
 
   /// True once 3D can be drawn.
   static final ValueNotifier<bool> isReady = ValueNotifier(false);
+
+  static bool _hasStruggled = false;
+
+  /// Working out real shadows for every pixel takes a slow phone longer than a
+  /// whole frame. Phones that only have OpenGL are nearly always that slow.
+  static bool get isLight =>
+      _hasStruggled ||
+      !Scene.isAntiAliasingModeSupported(AntiAliasingMode.msaa);
+
+  /// Remembers that this phone is slow, so that the next match starts smoothly.
+  static void rememberSlow() => _hasStruggled = true;
 
   static Future<bool> _tryStart() async {
     if (kIsWeb) return false;
@@ -86,7 +98,7 @@ class MatchScene {
     required Color shuttleColor,
   }) {
     final material = Graphics3D.clothMaterial();
-    _arena = ArenaModel(arena, material);
+    _arena = ArenaModel(arena, material: Graphics3D.isLight ? null : material);
     _net = NetModel(material);
     _shuttle = ShuttleModel(color: shuttleColor);
     _left = AthleteModel(left, material);
@@ -103,7 +115,17 @@ class MatchScene {
     for (final ring in _aura) {
       _scene.add(ring);
     }
+    for (final shade in _shades) {
+      _scene.add(shade.node..visible = false);
+    }
     Graphics3D.light(_scene, ArenaLight.of(arena), reach: 40);
+    if (Graphics3D.isLight) {
+      _lighten();
+      // Already cheap enough, so a few late frames shouldn't blur the picture.
+      _scene
+        ..renderQuality.minRenderScale = 0.85
+        ..renderQuality.adaptiveTiers = false;
+    }
   }
 
   /// Null when this phone can't show 3D.
@@ -131,6 +153,9 @@ class MatchScene {
 
   static const double _maxPixelRatio = 2;
 
+  /// A picture this much smaller means that the phone can't keep up.
+  static const double _strugglingScale = 0.7;
+
   final Scene _scene = Scene();
   final SceneCamera camera = SceneCamera();
   late final ArenaModel _arena;
@@ -140,8 +165,36 @@ class MatchScene {
   late final AthleteModel _right;
   late final Node _marker;
   late final List<Node> _aura;
+  final GroundShade _leftShade = GroundShade(length: 1.3, width: 0.75);
+  final GroundShade _rightShade = GroundShade(length: 1.3, width: 0.75);
+  final GroundShade _shuttleShade = GroundShade(
+    length: 0.3,
+    width: 0.24,
+    height: 0.013,
+  );
+  late final List<GroundShade> _shades = [
+    _leftShade,
+    _rightShade,
+    _shuttleShade,
+  ];
+  bool _isLight = false;
   final UnlitMaterial _markerPaint = UnlitMaterial();
   double _time = 0;
+
+  /// Swaps the real shadows for soft patches on the floor.
+  void _lighten() {
+    _isLight = true;
+    _scene.directionalLight?.castsShadow = false;
+    for (final shade in _shades) {
+      shade.node.visible = true;
+    }
+  }
+
+  void _lightenWhenSlow() {
+    if (_isLight || _scene.adaptiveRenderScale >= _strugglingScale) return;
+    Graphics3D.rememberSlow();
+    _lighten();
+  }
 
   Node _buildMarker() {
     Node ring(double inner, double outer) => Node(
@@ -181,6 +234,7 @@ class MatchScene {
     _place(_left, left, isLeft: true);
     _place(_right, right, isLeft: false);
     _shuttle.apply(shuttle);
+    _shuttleShade.place(shuttle.position.dx, 0, shuttle.position.dy);
     _net.update(dt);
     _arena.update(dt, excitement);
 
@@ -206,6 +260,11 @@ class MatchScene {
     // Stands to one side, so that the racket meets the shuttle in the middle.
     const aside = AthleteModel.racketSide;
     final facing = isLeft ? Side.left.facing : Side.right.facing;
+    (isLeft ? _leftShade : _rightShade).place(
+      frame.x + frame.pose.pelvis.dx * facing,
+      aside * facing,
+      frame.height,
+    );
     model
       ..place(
         frame.x,
@@ -218,6 +277,7 @@ class MatchScene {
 
   void render(Canvas canvas, Size size, double pixelRatio) {
     camera.size = size;
+    _lightenWhenSlow();
     _scene.render(
       camera.camera,
       canvas,

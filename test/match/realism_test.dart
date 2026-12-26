@@ -158,5 +158,9 @@ void main() {
     expect(shown.last, closeTo(6.05, 0.1));
     expect(seconds, inInclusiveRange(2.5, 4));
     expect(replay.isPlaying, isFalse);
+    // Slow motion moves in every picture, and never stands still for one.
+    for (var i = 1; i < shown.length; i++) {
+      expect(shown[i], greaterThan(shown[i - 1]));
+    }
   });
 }

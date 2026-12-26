@@ -81,7 +81,7 @@ class PortraitScene {
 /// An empty arena, to put behind a menu.
 class BackdropScene {
   BackdropScene(Arena arena) {
-    _scene.add(ArenaModel(arena, Graphics3D.clothMaterial()).node);
+    _scene.add(ArenaModel(arena, material: Graphics3D.clothMaterial()).node);
     Graphics3D.light(_scene, ArenaLight.of(arena), reach: 40);
   }
 
