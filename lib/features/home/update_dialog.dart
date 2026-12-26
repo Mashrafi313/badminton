@@ -109,6 +109,30 @@ class UpdateDialog extends StatelessWidget {
   }
 }
 
+/// The installed version in small print.
+class VersionLabel extends StatelessWidget {
+  const VersionLabel({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final updates = AppScope.updatesOf(context);
+    if (updates == null) return const SizedBox.shrink();
+    return ListenableBuilder(
+      listenable: updates,
+      builder: (_, _) => Text(
+        updates.installed == null
+            ? ''
+            : 'Version ${updates.installed!.version}',
+        style: TextStyle(
+          fontSize: 13.sp,
+          fontWeight: FontWeight.w700,
+          shadows: const [Shadow(blurRadius: 4, color: Palette.ink)],
+        ),
+      ),
+    );
+  }
+}
+
 /// The installed version, with a way to look for a newer one.
 class VersionTile extends StatelessWidget {
   const VersionTile(this.updates, {super.key});

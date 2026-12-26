@@ -146,6 +146,8 @@ class Updates extends ChangeNotifier {
     _enter(UpdateStage.checking);
     try {
       final mine = installed ??= await _source.installed();
+      // Shown straight away, without waiting for the internet.
+      notifyListeners();
       final latest = await _source.latest();
       if (latest.build > mine.build) release = latest;
       _enter(release == null ? UpdateStage.current : UpdateStage.available);

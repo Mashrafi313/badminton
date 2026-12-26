@@ -66,6 +66,7 @@ class HomeScreen extends StatelessWidget {
                           ),
                         ),
                       ),
+                      const VersionLabel(),
                       Expanded(child: AthletePreview(look: progress.look)),
                       SizedBox(height: 8.h),
                       Row(

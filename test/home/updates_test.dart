@@ -122,6 +122,7 @@ void main() {
       expect(find.text('Update'), findsNothing);
       await updates.check();
       await tester.pump();
+      expect(find.text('Version 1.4.0'), findsOneWidget);
       await tester.tap(find.text('Update'));
       await tester.pump(const Duration(seconds: 1));
       expect(find.text('Version 1.5.0 is here'), findsOneWidget);
@@ -132,7 +133,8 @@ void main() {
       await tester.pump(const Duration(seconds: 1));
       await tester.tap(find.byTooltip('Settings'));
       await tester.pump(const Duration(seconds: 1));
-      expect(find.text('Version 1.4.0', skipOffstage: false), findsOneWidget);
+      // On the home screen and in the settings.
+      expect(find.text('Version 1.4.0', skipOffstage: false), findsNWidgets(2));
     });
   }
 }
