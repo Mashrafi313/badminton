@@ -6,11 +6,10 @@ import 'package:flutter_screenutil/flutter_screenutil.dart';
 import '../../app/app_scope.dart';
 import '../../app/palette.dart';
 import '../../app/widgets.dart';
-import '../../core/catalog.dart';
 import '../../core/character.dart';
-import '../home/athlete_preview.dart';
-import '../match/ui/setups.dart';
-import '../shop/arena_picker.dart';
+import '../arenas/arena_dialog.dart';
+import '../characters/widgets/athlete_preview.dart';
+import '../match/domain/difficulty.dart';
 import 'tournament.dart';
 
 /// Picks the players, the level and what a win is worth.
@@ -28,7 +27,6 @@ class _TournamentSetupState extends State<TournamentSetup> {
   int _matchPoints = 7;
   int _pointsPerWin = 3;
   int _size = 32;
-  Arena _arena = Arena.hall;
 
   /// Chosen character ids, with whether a person plays them.
   Map<String, bool>? _chosen;
@@ -73,6 +71,23 @@ class _TournamentSetupState extends State<TournamentSetup> {
         chosen.remove(character.id);
     }
   });
+
+  /// One arena is chosen for every match.
+  Future<void> _start(List<Entrant> entrants) async {
+    final arena = await askForArena(context);
+    if (arena == null || !mounted) return;
+    widget.onCreate(
+      Tournament.create(
+        entrants: entrants,
+        size: _size,
+        random: Random(),
+        difficulty: _difficulty,
+        matchPoints: _matchPoints,
+        pointsPerWin: _pointsPerWin,
+        arena: arena,
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -131,11 +146,6 @@ class _TournamentSetupState extends State<TournamentSetup> {
                             onSelected: (p) =>
                                 setState(() => _pointsPerWin = p),
                           ),
-                          // One arena for every match.
-                          ArenaRow(
-                            selected: _arena,
-                            onSelected: (a) => setState(() => _arena = a),
-                          ),
                         ],
                       ),
                     ),
@@ -156,19 +166,7 @@ class _TournamentSetupState extends State<TournamentSetup> {
                 PillButton(
                   label: 'Start tournament',
                   icon: Icons.emoji_events_rounded,
-                  onPressed: hasPerson
-                      ? () => widget.onCreate(
-                          Tournament.create(
-                            entrants: entrants,
-                            size: _size,
-                            random: Random(),
-                            difficulty: _difficulty,
-                            matchPoints: _matchPoints,
-                            pointsPerWin: _pointsPerWin,
-                            arena: _arena,
-                          ),
-                        )
-                      : null,
+                  onPressed: hasPerson ? () => _start(entrants) : null,
                 ),
               ],
             ),
@@ -246,7 +244,11 @@ class _EntrantCard extends StatelessWidget {
           child: Column(
             children: [
               Expanded(
-                child: AthletePreview(look: character.look, animated: false),
+                child: AthletePreview(
+                  isSmall: true,
+                  look: character.look,
+                  animated: false,
+                ),
               ),
               Text(
                 character.name,

@@ -22,13 +22,17 @@ typedef ViewGetter = CourtView Function();
 
 /// The scenery, painted once per screen size and then drawn as an image.
 class ArenaComponent extends Component {
-  ArenaComponent(this._view, this.arena) : super(priority: 0);
+  ArenaComponent(this._view, this.arena, {required this.pixelRatio})
+    : super(priority: 0);
 
   /// Extra border so camera shake never shows an edge.
   static const double _bleed = 16;
 
   final ViewGetter _view;
   final Arena arena;
+
+  /// The most pixels to paint for each point of the screen.
+  final double pixelRatio;
   final Paint _paint = Paint()..filterQuality = FilterQuality.low;
   ui.Image? _image;
   CourtView? _painted;
@@ -62,7 +66,7 @@ class ArenaComponent extends Component {
     _painted = view;
     _image?.dispose();
     final ratio = math.min(
-      2.0,
+      math.min(2.0, pixelRatio),
       ui.PlatformDispatcher.instance.views.first.devicePixelRatio,
     );
     final margin = _margin(view);
@@ -79,10 +83,16 @@ class ArenaComponent extends Component {
     picture.dispose();
   }
 
-  @override
-  void onRemove() {
+  /// Gives back the memory of the picture. It is painted again when needed.
+  void forget() {
     _image?.dispose();
     _image = null;
+    _painted = null;
+  }
+
+  @override
+  void onRemove() {
+    forget();
     super.onRemove();
   }
 }
@@ -160,7 +170,6 @@ class PlayerComponent extends Component {
     this._engine,
     this.side,
     AthleteLook look, {
-    required this.isFloorShiny,
     required this.onSound,
   }) : _painter = AthletePainter(look),
        _animator = AthleteAnimator(_engine, side),
@@ -169,12 +178,10 @@ class PlayerComponent extends Component {
   final ViewGetter _view;
   final MatchEngine _engine;
   final Side side;
-  final bool isFloorShiny;
   final void Function(Sfx sound, double volume) onSound;
   final AthletePainter _painter;
   final AthleteAnimator _animator;
   final SoftShadow _shadow = SoftShadow(0.42);
-  final Paint _reflection = Paint()..color = const Color(0x26000000);
   final Paint _aura = Paint()..style = PaintingStyle.stroke;
   final Paint _swing = Paint();
   double _time = 0;
@@ -196,8 +203,6 @@ class PlayerComponent extends Component {
     _spin = math.min(1, _spin + dt / 0.42);
     _animator.update(dt);
     if (_animator.hasStepped) onSound(Sfx.step, 0.3);
-    // Only a polished floor squeaks.
-    if (_animator.hasSqueaked && isFloorShiny) onSound(Sfx.squeak, 0.4);
   }
 
   PlayerFrame get frame {
@@ -220,7 +225,6 @@ class PlayerComponent extends Component {
     final view = _view();
     final s = view.scale;
     final frame = replay ?? this.frame;
-    if (isFloorShiny) _reflect(canvas, view, frame);
     _shade(canvas, view, frame);
     if (frame.isCharged) {
       final pulse = 0.5 + 0.5 * math.sin(_time * 7);
@@ -299,26 +303,6 @@ class PlayerComponent extends Component {
         s * 0.12 * near,
       );
     }
-  }
-
-  void _reflect(Canvas canvas, CourtView view, PlayerFrame frame) {
-    final s = view.scale;
-    final feet = view.at(frame.x, 0);
-    canvas
-      ..saveLayer(
-        Rect.fromLTRB(
-          feet.dx - s * 1.8,
-          feet.dy - s * 0.1,
-          feet.dx + s * 1.8,
-          feet.dy + s * 1.7,
-        ),
-        _reflection,
-      )
-      ..translate(feet.dx, feet.dy)
-      ..scale(s * side.facing * frame.turn, s * 0.55)
-      ..translate(0, frame.height);
-    _painter.paint(canvas, frame.pose);
-    canvas.restore();
   }
 }
 

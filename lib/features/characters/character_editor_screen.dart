@@ -6,7 +6,7 @@ import '../../app/palette.dart';
 import '../../app/widgets.dart';
 import '../../core/catalog.dart';
 import '../../core/character.dart';
-import '../home/athlete_preview.dart';
+import 'widgets/athlete_preview.dart';
 
 /// Opens the editor and returns the saved character, or null.
 Future<Character?> editCharacter(BuildContext context, Character character) =>

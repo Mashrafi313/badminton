@@ -1,12 +1,15 @@
 import 'dart:math' as math;
 import 'dart:ui';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_scene/scene.dart';
 import 'package:vector_math/vector_math.dart';
 
 import '../../../core/catalog.dart';
 import '../../../core/character.dart';
+import '../../../core/graphics_quality.dart';
 import '../game/athlete_pose.dart';
+import 'arena_light.dart';
 import 'arena_model.dart';
 import 'athlete_model.dart';
 import 'match_scene.dart';
@@ -15,8 +18,18 @@ import 'solid.dart';
 
 /// One character standing alone, for the menus.
 class PortraitScene {
-  PortraitScene(AthleteLook look, {required this.facingLeft})
-    : _athlete = AthleteModel(look, Graphics3D.clothMaterial()) {
+  PortraitScene(
+    AthleteLook look, {
+    required this.facingLeft,
+    required GraphicsQuality quality,
+    bool isSmall = false,
+  }) : _profile = Graphics3D.profileFor(quality),
+       _athlete = AthleteModel(
+         look,
+         Graphics3D.clothMaterial(),
+         isSmall ? GraphicsProfile.low : Graphics3D.profileFor(quality),
+         canCheer: false,
+       ) {
     final shade = Solid()
       ..loft(
         const [Slice(0, 0.42, 0.24), Slice(0.001, 0.4, 0.22)],
@@ -42,6 +55,7 @@ class PortraitScene {
         direction: (0.45, -0.8, 0.75),
         fill: 0.65,
       ),
+      _profile,
       reach: 14,
     );
   }
@@ -51,6 +65,7 @@ class PortraitScene {
   static const double _lens = 22 * math.pi / 180;
 
   final bool facingLeft;
+  final GraphicsProfile _profile;
   final AthleteModel _athlete;
   final Scene _scene = Scene();
   final AthletePose _pose = AthletePose();
@@ -71,31 +86,52 @@ class PortraitScene {
       ),
       canvas,
       viewport: Offset.zero & size,
-      pixelRatio: math.min(pixelRatio, 2),
+      pixelRatio: math.min(pixelRatio, math.max(1.5, _profile.pixelRatio)),
     );
   }
 
   void dispose() => _scene.dispose();
 }
 
-/// An empty arena, to put behind a menu.
-class BackdropScene {
-  BackdropScene(Arena arena) {
-    _scene.add(ArenaModel(arena, material: Graphics3D.clothMaterial()).node);
-    Graphics3D.light(_scene, ArenaLight.of(arena), reach: 40);
-  }
-
-  final Scene _scene = Scene();
-
-  void render(Canvas canvas, Size size, double pixelRatio) {
-    if (size.isEmpty) return;
-    _scene.render(
-      (SceneCamera()..size = size).camera,
+/// Takes one picture of an empty arena, to put behind a menu. The 3D model is
+/// gone again afterwards. Null when the phone can't do it.
+Future<Image?> photographArena(
+  Arena arena, {
+  required Size size,
+  required double pixelRatio,
+  required GraphicsQuality quality,
+}) async {
+  if (size.isEmpty) return null;
+  final profile = Graphics3D.profileFor(quality);
+  final ratio = math.min(pixelRatio, profile.pixelRatio);
+  final scene = Scene();
+  final recorder = PictureRecorder();
+  try {
+    final model = ArenaModel(arena, profile, floor: Graphics3D.clothMaterial())
+      ..update(0, 0);
+    scene.add(model.node);
+    Graphics3D.light(scene, ArenaLight.of(arena), profile, reach: 32);
+    final camera = (SceneCamera()..size = size).camera;
+    await scene.warmUp([RenderView(camera: camera)]);
+    final canvas = Canvas(recorder)..scale(ratio);
+    scene.render(
+      camera,
       canvas,
       viewport: Offset.zero & size,
-      pixelRatio: math.min(pixelRatio, 2),
+      pixelRatio: ratio,
     );
+    final picture = recorder.endRecording();
+    final image = await picture.toImage(
+      (size.width * ratio).ceil(),
+      (size.height * ratio).ceil(),
+    );
+    picture.dispose();
+    return image;
+  } on Object catch (error, stack) {
+    debugPrint('No picture of the arena: $error\n$stack');
+    return null;
+  } finally {
+    scene.dispose();
+    releaseTransientRenderTargets();
   }
-
-  void dispose() => _scene.dispose();
 }

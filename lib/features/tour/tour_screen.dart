@@ -6,9 +6,9 @@ import '../../app/palette.dart';
 import '../../app/widgets.dart';
 import '../../core/catalog.dart';
 import '../../core/character.dart';
-import '../home/athlete_preview.dart';
+import '../characters/widgets/athlete_preview.dart';
+import '../match/application/match_setups.dart';
 import '../match/ui/match_screen.dart';
-import '../match/ui/setups.dart';
 
 class TourScreen extends StatefulWidget {
   const TourScreen({super.key});

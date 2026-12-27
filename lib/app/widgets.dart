@@ -315,3 +315,11 @@ class BigChoice extends StatelessWidget {
     ),
   );
 }
+
+void showTooExpensive(BuildContext context) => ScaffoldMessenger.of(context)
+  ..hideCurrentSnackBar()
+  ..showSnackBar(
+    const SnackBar(
+      content: Text('Not enough coins yet. Win matches to earn more.'),
+    ),
+  );

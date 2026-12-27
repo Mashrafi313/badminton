@@ -5,7 +5,7 @@ import 'package:badminton/core/progress.dart';
 import 'package:badminton/features/match/domain/athlete.dart';
 import 'package:badminton/features/match/domain/court.dart';
 import 'package:badminton/features/match/domain/match_engine.dart';
-import 'package:badminton/features/match/scene/arena_model.dart';
+import 'package:badminton/features/match/scene/arena_light.dart';
 import 'package:badminton/features/match/scene/net_model.dart';
 import 'package:badminton/features/match/scene/scene_camera.dart';
 import 'package:flutter_test/flutter_test.dart';

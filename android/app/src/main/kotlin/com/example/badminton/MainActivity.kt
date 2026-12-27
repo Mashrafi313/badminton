@@ -7,12 +7,14 @@ import io.flutter.embedding.engine.FlutterEngine
 class MainActivity : FlutterActivity() {
     private var links: List<PhoneLink> = emptyList()
     private var updater: AppUpdater? = null
+    private var power: PhonePower? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         val messenger = flutterEngine.dartExecutor.binaryMessenger
         links = listOf(BluetoothMatch(this, messenger), WifiMatch(this, messenger))
         updater = AppUpdater(this, messenger)
+        power = PhonePower(this, messenger)
     }
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
@@ -20,6 +22,8 @@ class MainActivity : FlutterActivity() {
         links = emptyList()
         updater?.dispose()
         updater = null
+        power?.dispose()
+        power = null
         super.cleanUpFlutterEngine(flutterEngine)
     }
 

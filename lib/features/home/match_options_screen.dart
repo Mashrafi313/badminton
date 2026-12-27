@@ -6,11 +6,12 @@ import '../../app/palette.dart';
 import '../../app/widgets.dart';
 import '../../core/catalog.dart';
 import '../../core/character.dart';
+import '../arenas/arena_row.dart';
 import '../characters/character_screen.dart';
+import '../characters/widgets/athlete_preview.dart';
+import '../match/application/match_setups.dart';
+import '../match/domain/difficulty.dart';
 import '../match/ui/match_screen.dart';
-import '../match/ui/setups.dart';
-import '../shop/arena_picker.dart';
-import 'athlete_preview.dart';
 
 /// Chooses both players and the rules before a match.
 class MatchOptionsScreen extends StatefulWidget {

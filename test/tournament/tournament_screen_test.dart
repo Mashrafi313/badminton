@@ -6,11 +6,11 @@ import 'package:badminton/app/scaling.dart';
 import 'package:badminton/core/catalog.dart';
 import 'package:badminton/core/game_audio.dart';
 import 'package:badminton/core/progress.dart';
-import 'package:badminton/features/match/ui/setups.dart';
+import 'package:badminton/features/match/domain/difficulty.dart';
+import 'package:badminton/features/tournament/pro_tour.dart';
 import 'package:badminton/features/tournament/tournament.dart';
 import 'package:badminton/features/tournament/tournament_rewards.dart';
 import 'package:badminton/features/tournament/tournament_screen.dart';
-import 'package:badminton/features/tournament/pro_tour.dart';
 import 'package:badminton/features/tournament/trophy.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
@@ -64,16 +64,29 @@ Tournament _lostEvent(Progress progress) {
   return t;
 }
 
+Future<void> _chooseArena(WidgetTester tester, String name) async {
+  await tester.pump();
+  await tester.pump(const Duration(seconds: 1));
+  expect(find.text('Choose the arena'), findsOneWidget);
+  await tester.ensureVisible(find.text(name).last);
+  await tester.pump(const Duration(seconds: 1));
+  await tester.tap(find.text(name).last);
+  await tester.pump();
+  await tester.pump(const Duration(seconds: 1));
+}
+
 void main() {
   Future<Progress> pump(
     WidgetTester tester,
     Size size, {
     Tournament? saved,
     List<String> trophies = const [],
+    int coins = 0,
   }) async {
     SharedPreferences.setMockInitialValues({
       'tournament': ?saved?.encode(),
       'trophies': trophies,
+      'coins': coins,
     });
     final progress = Progress(await SharedPreferences.getInstance());
     tester.view
@@ -118,7 +131,8 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(seconds: 1));
       await tester.tap(find.text('Start tournament'));
-      await tester.pump(const Duration(seconds: 1));
+      await _chooseArena(tester, 'Tea garden');
+      expect(Tournament.tryDecode(progress.tournament)!.arena, Arena.teaGarden);
       expect(
         Tournament.tryDecode(progress.tournament)!.entrants,
         hasLength(32),
@@ -133,9 +147,9 @@ void main() {
       await tester.pump(const Duration(seconds: 1));
       expect(find.text('World number 45'), findsOneWidget);
       await tester.tap(find.text('Enter').first);
-      await tester.pump();
-      await tester.pump(const Duration(seconds: 1));
+      await _chooseArena(tester, 'Tea garden');
       final entered = Tournament.tryDecode(progress.tournament)!;
+      expect(entered.arena, Arena.teaGarden);
       expect(entered.event, proEvents.first);
       expect(find.text('Bangladesh International'), findsOneWidget);
 
@@ -165,6 +179,40 @@ void main() {
       expect(find.text('+900'), findsOneWidget);
     });
   }
+
+  testWidgets('a locked arena is paid for before the tournament', (
+    tester,
+  ) async {
+    final progress = await pump(tester, const Size(851, 393), coins: 520);
+    await tester.tap(find.text('Pro tour'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    await tester.tap(find.text('Enter').first);
+    await _chooseArena(tester, 'Snowy peaks');
+    await tester.tap(find.text('Unlock'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.textContaining('Not enough coins'), findsOneWidget);
+    expect(progress.tournament, isNull);
+
+    await _chooseArena(tester, 'Pine forest');
+    await tester.tap(find.text('Unlock'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(progress.coins, 20);
+    expect(Tournament.tryDecode(progress.tournament)!.arena, Arena.forest);
+  });
+
+  testWidgets('going back from the arenas starts nothing', (tester) async {
+    final progress = await pump(tester, const Size(640, 360));
+    await tester.tap(find.text('Your own'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    await tester.tap(find.text('Start tournament'));
+    await _chooseArena(tester, 'Back');
+    expect(progress.tournament, isNull);
+    expect(find.text('Start tournament'), findsOneWidget);
+  });
 
   testWidgets('winning keeps the trophy and pays the prize', (tester) async {
     final progress = await pump(tester, const Size(851, 393));

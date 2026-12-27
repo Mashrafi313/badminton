@@ -1,6 +1,6 @@
-import '../../core/catalog.dart';
-import '../../core/character.dart';
-import 'domain/match_engine.dart';
+import '../../../core/catalog.dart';
+import '../../../core/character.dart';
+import 'match_engine.dart';
 
 /// Everything chosen before a match starts.
 class MatchSetup {

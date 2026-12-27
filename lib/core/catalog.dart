@@ -1,6 +1,6 @@
 import 'package:flutter/painting.dart';
 
-import '../features/match/domain/athlete.dart';
+import 'athlete_stats.dart';
 import 'character.dart';
 
 class Racket {
@@ -61,11 +61,8 @@ const shuttleColors = [
 ];
 
 enum Arena {
-  hall('Sports hall'),
-  beach('Sunset beach'),
-  city('Night city'),
   village('Village gully'),
-  teaGarden('Tea garden', price: 300),
+  teaGarden('Tea garden'),
   forest('Pine forest', price: 500),
   waterfall('Waterfall', price: 800),
   snow('Snowy peaks', price: 1200);
@@ -189,7 +186,7 @@ const opponents = [
     style: 'Just started playing',
     skill: 0.05,
     points: 7,
-    arena: Arena.hall,
+    arena: Arena.village,
   ),
   Opponent(
     character: Character(
@@ -207,7 +204,7 @@ const opponents = [
     style: 'Loves long clears',
     skill: 0.13,
     points: 7,
-    arena: Arena.hall,
+    arena: Arena.teaGarden,
   ),
   Opponent(
     character: Character(
@@ -243,7 +240,7 @@ const opponents = [
     style: 'Quick on the feet',
     skill: 0.31,
     points: 7,
-    arena: Arena.beach,
+    arena: Arena.teaGarden,
   ),
   Opponent(
     character: Character(
@@ -279,7 +276,7 @@ const opponents = [
     style: 'Sneaky drop shots',
     skill: 0.49,
     points: 7,
-    arena: Arena.beach,
+    arena: Arena.teaGarden,
   ),
   Opponent(
     character: Character(
@@ -297,7 +294,7 @@ const opponents = [
     style: 'Jumps for everything',
     skill: 0.58,
     points: 11,
-    arena: Arena.city,
+    arena: Arena.village,
   ),
   Opponent(
     character: Character(
@@ -315,7 +312,7 @@ const opponents = [
     style: 'Reads every shot',
     skill: 0.67,
     points: 11,
-    arena: Arena.city,
+    arena: Arena.teaGarden,
   ),
   Opponent(
     character: Character(
@@ -333,7 +330,7 @@ const opponents = [
     style: 'Hits every line',
     skill: 0.76,
     points: 11,
-    arena: Arena.city,
+    arena: Arena.village,
   ),
   Opponent(
     character: Character(
@@ -352,7 +349,7 @@ const opponents = [
     style: 'Lightning reflexes',
     skill: 0.84,
     points: 11,
-    arena: Arena.hall,
+    arena: Arena.teaGarden,
   ),
   Opponent(
     character: Character(
@@ -371,7 +368,7 @@ const opponents = [
     style: 'Heavy smashes',
     skill: 0.92,
     points: 11,
-    arena: Arena.beach,
+    arena: Arena.village,
   ),
   Opponent(
     character: Character(
@@ -390,6 +387,6 @@ const opponents = [
     style: 'Undefeated champion',
     skill: 1,
     points: 11,
-    arena: Arena.city,
+    arena: Arena.teaGarden,
   ),
 ];

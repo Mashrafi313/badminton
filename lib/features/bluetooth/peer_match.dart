@@ -249,7 +249,7 @@ class PeerMatch extends ChangeNotifier {
         _rivalArenas = switch (message['arenas']) {
           final List<dynamic> names => names.whereType<String>().toSet(),
           // What there was before phones said so.
-          _ => const {'hall', 'beach', 'city', 'village'},
+          _ => const {'village'},
         };
         isRivalWorn = message['worn'] == true;
         _enter(PeerStage.connected);
@@ -259,7 +259,8 @@ class PeerMatch extends ChangeNotifier {
         _begin(
           PeerRules(
             points: message['points'] as int,
-            arena: Arena.values.byName(message['arena'] as String),
+            // Another version may have an arena that this one doesn't.
+            arena: Arena.values.asNameMap()[message['arena']] ?? Arena.village,
             guestAs: Character.tryDecode(message['as'] as String? ?? ''),
           ),
         );

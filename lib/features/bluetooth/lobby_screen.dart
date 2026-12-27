@@ -7,11 +7,11 @@ import '../../app/widgets.dart';
 import '../../core/catalog.dart';
 import '../../core/character.dart';
 import '../../core/peer_link.dart';
-import '../home/athlete_preview.dart';
+import '../arenas/arena_row.dart';
+import '../characters/widgets/athlete_preview.dart';
+import '../match/application/match_setups.dart';
 import '../match/ui/match_screen.dart';
-import '../shop/arena_picker.dart';
 import '../shop/racket_care.dart';
-import '../match/ui/setups.dart';
 import 'peer_match.dart';
 import 'talk_button.dart';
 

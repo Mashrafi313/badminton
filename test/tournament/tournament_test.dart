@@ -1,7 +1,7 @@
 import 'dart:math';
 
 import 'package:badminton/core/catalog.dart';
-import 'package:badminton/features/match/ui/setups.dart';
+import 'package:badminton/features/match/domain/difficulty.dart';
 import 'package:badminton/features/tournament/tournament.dart';
 import 'package:flutter_test/flutter_test.dart';
 

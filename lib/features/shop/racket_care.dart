@@ -6,14 +6,6 @@ import '../../app/palette.dart';
 import '../../app/widgets.dart';
 import '../../core/catalog.dart';
 
-void showTooExpensive(BuildContext context) => ScaffoldMessenger.of(context)
-  ..hideCurrentSnackBar()
-  ..showSnackBar(
-    const SnackBar(
-      content: Text('Not enough coins yet. Win matches to earn more.'),
-    ),
-  );
-
 /// Pays for a racket to be as good as new.
 class RepairButton extends StatelessWidget {
   const RepairButton({required this.racket, this.onRepaired, super.key});

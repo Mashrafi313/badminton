@@ -5,6 +5,8 @@ import '../../app/app_scope.dart';
 import '../../app/palette.dart';
 import '../../app/widgets.dart';
 import '../../core/catalog.dart';
+import '../../core/graphics_quality.dart';
+import '../match/scene/match_scene.dart';
 import 'update_dialog.dart';
 
 Future<void> showSettingsDialog(BuildContext context) =>
@@ -12,6 +14,11 @@ Future<void> showSettingsDialog(BuildContext context) =>
 
 class SettingsDialog extends StatelessWidget {
   const SettingsDialog({super.key});
+
+  static String _describe(GraphicsQuality quality) =>
+      quality == GraphicsQuality.auto && Graphics3D.isReady.value
+      ? '${Graphics3D.suited.label} suits this phone best'
+      : quality.hint;
 
   @override
   Widget build(BuildContext context) {
@@ -26,6 +33,28 @@ class SettingsDialog extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
+              SwitchListTile(
+                title: const Text('3D graphics'),
+                subtitle: const Text('Turn off if matches are not smooth'),
+                value: progress.is3D,
+                onChanged: progress.set3D,
+              ),
+              Padding(
+                padding: EdgeInsets.symmetric(horizontal: 16.w),
+                child: ChoiceRow(
+                  label: 'Graphics',
+                  options: {for (final q in GraphicsQuality.values) q: q.label},
+                  selected: progress.graphics,
+                  onSelected: progress.setGraphics,
+                ),
+              ),
+              Padding(
+                padding: EdgeInsets.fromLTRB(16.w, 4.h, 16.w, 12.h),
+                child: Text(
+                  '${_describe(progress.graphics)}. Used from the next match.',
+                  style: const TextStyle(color: Palette.muted),
+                ),
+              ),
               SwitchListTile(
                 title: const Text('Sound'),
                 value: progress.sound,
@@ -48,12 +77,6 @@ class SettingsDialog extends StatelessWidget {
                 ),
                 value: progress.moveAssist,
                 onChanged: progress.setMoveAssist,
-              ),
-              SwitchListTile(
-                title: const Text('3D graphics'),
-                subtitle: const Text('Turn off if matches are not smooth'),
-                value: progress.is3D,
-                onChanged: progress.set3D,
               ),
               Padding(
                 padding: EdgeInsets.symmetric(horizontal: 16.w),

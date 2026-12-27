@@ -16,7 +16,9 @@ A fast side-view badminton game built with Flutter and Flame. It needs Flutter 3
 - **Your own tournament**: 8, 16 or 32 players in groups of four, then knockout rounds (round of 16, quarterfinal, semifinal, final). Computer players fill the empty places. The champion wins a trophy and prize money. Matches between two people can use one phone or two
 - **History**: every finished tournament, and how many each player has won
 
-Every tournament stays in one arena. Four nature arenas (tea garden, pine forest, waterfall and snowy peaks) are unlocked with coins.
+Every tournament stays in one arena, chosen just before it starts. The village and the tea garden are open from the start. The pine forest, waterfall and snowy peaks are unlocked with coins.
+
+Settings has a graphics quality: Auto, Low, Medium, High or Ultra. Auto is the default. It chooses from the phone's memory, graphics chip and performance class (`lib/core/phone_power.dart`), and goes one level down for good after a match that was not smooth. Choosing Auto again starts afresh. `lib/core/graphics_quality.dart` says what each level draws.
 
 Matches have spoken English commentary with captions. It can be turned off in Settings.
 
@@ -36,8 +38,12 @@ The four shot buttons depend on where the shuttle is met: Clear becomes a lift f
 
 - `lib/features/match/domain`: rules, physics, shots and AI in plain Dart
 - `lib/features/match/game`: Flame rendering, camera, replays and effects. `athlete_animator.dart` decides how a player moves and `athlete_painter.dart` draws them
+- `lib/features/match/application`: puts a match together from saved progress
+- `lib/features/match/scene`: the 3D view. `scene/athlete` builds the players and `athlete_model.dart` moves them
 - `lib/features/match/ui`: touch controls, score display and overlays
 - `lib/features/bluetooth`: finding the other phone and keeping both in step. The host's phone runs the match; the guest's follows it
+- `lib/features/arenas`: choosing and unlocking arenas
+- `lib/features/characters`: choosing and editing characters, and their preview for menus
 - `lib/features/tournament`: the draw, group tables, knockout rounds, trophies and setup
 - `lib/features/tournament/pro_tour.dart`: the events and the world ranking
 - `lib/core/internet_link.dart`: the internet connection, and `server/`: the server that passes messages between two phones

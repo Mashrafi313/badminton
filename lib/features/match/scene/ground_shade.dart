@@ -10,7 +10,7 @@ class GroundShade {
   GroundShade({required this.length, required this.width, this.height = 0.01});
 
   static const int _sides = 24;
-  static const double _darkness = 0.5;
+  static const double _darkness = 0.72;
 
   /// How much smaller the patch gets with every metre above the floor.
   static const double _shrink = 0.35;

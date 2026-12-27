@@ -4,19 +4,9 @@ import '../../../core/catalog.dart';
 import '../../../core/character.dart';
 import '../../../core/progress.dart';
 import '../../bluetooth/peer_match.dart';
+import '../domain/difficulty.dart';
 import '../domain/match_engine.dart';
-import '../match_setup.dart';
-
-enum Difficulty {
-  easy('Easy', 0.05),
-  medium('Medium', 0.4),
-  hard('Hard', 0.68),
-  pro('Pro', 0.92);
-
-  const Difficulty(this.label, this.skill);
-  final String label;
-  final double skill;
-}
+import '../domain/match_setup.dart';
 
 AthleteLook _rivalLook(Character me, Character rival) =>
     me.id == rival.id ? rival.look.awayKit : rival.look;
@@ -68,7 +58,7 @@ MatchSetup endlessSetup(Progress progress) => MatchSetup(
     shirt: Color(0xFFF4F4F4),
     shorts: Color(0xFFD7263D),
   ),
-  arena: Arena.beach,
+  arena: Arena.village,
   aiSkill: 0.25,
   moveAssist: progress.moveAssist,
 );

@@ -24,6 +24,7 @@ Future<void> main() async {
   final progress = Progress(await SharedPreferences.getInstance());
   final audio = PooledAudio(isEnabled: () => progress.sound);
   final updates = GitHubReleases.isAvailable ? Updates(GitHubReleases()) : null;
+  Graphics3D.rememberLimitIn(progress);
   runApp(BadmintonApp(progress: progress, audio: audio, updates: updates));
   unawaited(updates?.check());
   if (progress.is3D) unawaited(_warmUp3D(progress));

@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 
 import '../../app/palette.dart';
-import '../match/ui/setups.dart';
+import '../match/domain/difficulty.dart';
 
 /// A cup whose metal shows how hard the tournament was.
 class Trophy extends StatelessWidget {

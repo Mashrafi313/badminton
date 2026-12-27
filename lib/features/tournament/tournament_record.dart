@@ -1,6 +1,6 @@
 import 'dart:convert';
 
-import '../match/ui/setups.dart';
+import '../match/domain/difficulty.dart';
 import 'tournament.dart';
 
 /// How one person did in a tournament.

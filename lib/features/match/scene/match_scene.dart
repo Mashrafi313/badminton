@@ -9,8 +9,12 @@ import 'package:vector_math/vector_math.dart';
 
 import '../../../core/catalog.dart';
 import '../../../core/character.dart';
+import '../../../core/graphics_quality.dart';
+import '../../../core/phone_power.dart';
+import '../../../core/progress.dart';
 import '../domain/court.dart';
 import '../game/replay.dart';
+import 'arena_light.dart';
 import 'arena_model.dart';
 import 'athlete_model.dart';
 import 'ground_shade.dart';
@@ -36,16 +40,27 @@ abstract final class Graphics3D {
   /// True once 3D can be drawn.
   static final ValueNotifier<bool> isReady = ValueNotifier(false);
 
-  static bool _hasStruggled = false;
+  /// What the phone can do. Not known before [isReady].
+  static GraphicsProfile _capacity = GraphicsProfile.medium;
+  static Progress? _progress;
 
-  /// Working out real shadows for every pixel takes a slow phone longer than a
-  /// whole frame. Phones that only have OpenGL are nearly always that slow.
-  static bool get isLight =>
-      _hasStruggled ||
-      !Scene.isAntiAliasingModeSupported(AntiAliasingMode.msaa);
+  /// Keeps what was learned about this phone for the next time it plays.
+  static void rememberLimitIn(Progress progress) => _progress = progress;
 
-  /// Remembers that this phone is slow, so that the next match starts smoothly.
-  static void rememberSlow() => _hasStruggled = true;
+  /// What Auto draws: as much as the phone can do and has kept up with.
+  static GraphicsProfile get suited {
+    final limit = _progress?.graphicsLimit;
+    return limit != null && limit.index < _capacity.index ? limit : _capacity;
+  }
+
+  static GraphicsProfile profileFor(GraphicsQuality quality) =>
+      quality.profile(suited: suited);
+
+  /// Remembers that [profile] was too much, so that the next match is smooth.
+  static void rememberStruggle(GraphicsProfile profile) {
+    final cheaper = profile.cheaper;
+    if (cheaper != null) _progress?.limitGraphics(cheaper);
+  }
 
   static Future<bool> _tryStart() async {
     if (kIsWeb) return false;
@@ -56,6 +71,12 @@ abstract final class Graphics3D {
       await Scene.initializeStaticResources().timeout(
         const Duration(seconds: 8),
       );
+      final power = await PhonePower.read(
+        hasSmoothEdges: Scene.isAntiAliasingModeSupported(
+          AntiAliasingMode.msaa,
+        ),
+      );
+      _capacity = power.profile;
       isReady.value = true;
       return true;
     } on Object catch (error, stack) {
@@ -68,7 +89,12 @@ abstract final class Graphics3D {
     ..metallicFactor = 0
     ..roughnessFactor = 0.72;
 
-  static void light(Scene scene, ArenaLight light, {required double reach}) {
+  static void light(
+    Scene scene,
+    ArenaLight light,
+    GraphicsProfile profile, {
+    required double reach,
+  }) {
     final (x, y, z) = light.direction;
     final color = Solid.linear(light.color);
     scene
@@ -77,14 +103,22 @@ abstract final class Graphics3D {
         direction: Vector3(x, y, z),
         color: Vector3(color.x, color.y, color.z),
         intensity: light.strength,
-        castsShadow: true,
+        castsShadow: profile.hasRealShadows,
         shadowCascadeCount: 1,
         shadowMaxDistance: reach,
-        shadowMapResolution: 1024,
+        shadowMapResolution: math.max(512, profile.shadowSize),
         shadowSoftness: 0.05,
       )
       ..renderQuality.adaptive = true
-      ..renderQuality.minRenderScale = 0.55;
+      ..renderQuality.minRenderScale = profile.lowestScale
+      // Without real shadows a frame is cheap enough to keep its smooth edges.
+      ..renderQuality.adaptiveTiers = profile.hasRealShadows;
+    if (!profile.hasGlow) return;
+    scene.postProcess
+      ..bloom.enabled = true
+      ..bloom.intensity = 0.1
+      ..vignette.enabled = true
+      ..vignette.intensity = 0.22;
   }
 }
 
@@ -96,13 +130,15 @@ class MatchScene {
     required AthleteLook left,
     required AthleteLook right,
     required Color shuttleColor,
-  }) {
+    required GraphicsQuality quality,
+  }) : _profile = Graphics3D.profileFor(quality),
+       _mayLighten = quality == GraphicsQuality.auto {
     final material = Graphics3D.clothMaterial();
-    _arena = ArenaModel(arena, material: Graphics3D.isLight ? null : material);
-    _net = NetModel(material);
+    _arena = ArenaModel(arena, _profile, floor: material);
+    _net = NetModel(material, isThick: _profile.hasThickLines);
     _shuttle = ShuttleModel(color: shuttleColor);
-    _left = AthleteModel(left, material);
-    _right = AthleteModel(right, material);
+    _left = AthleteModel(left, material, _profile);
+    _right = AthleteModel(right, material, _profile);
     _marker = _buildMarker();
     _aura = _buildAura();
     _scene
@@ -118,14 +154,8 @@ class MatchScene {
     for (final shade in _shades) {
       _scene.add(shade.node..visible = false);
     }
-    Graphics3D.light(_scene, ArenaLight.of(arena), reach: 40);
-    if (Graphics3D.isLight) {
-      _lighten();
-      // Already cheap enough, so a few late frames shouldn't blur the picture.
-      _scene
-        ..renderQuality.minRenderScale = 0.85
-        ..renderQuality.adaptiveTiers = false;
-    }
+    Graphics3D.light(_scene, ArenaLight.of(arena), _profile, reach: 32);
+    if (!_profile.hasRealShadows) _lighten();
   }
 
   /// Null when this phone can't show 3D.
@@ -134,6 +164,7 @@ class MatchScene {
     required AthleteLook left,
     required AthleteLook right,
     required Color shuttleColor,
+    GraphicsQuality quality = GraphicsQuality.auto,
   }) async {
     if (!await Graphics3D.start()) return null;
     try {
@@ -142,6 +173,7 @@ class MatchScene {
         left: left,
         right: right,
         shuttleColor: shuttleColor,
+        quality: quality,
       );
       await match._scene.warmUp([RenderView(camera: match.camera.camera)]);
       return match;
@@ -151,11 +183,13 @@ class MatchScene {
     }
   }
 
-  static const double _maxPixelRatio = 2;
-
   /// A picture this much smaller means that the phone can't keep up.
   static const double _strugglingScale = 0.7;
 
+  final GraphicsProfile _profile;
+
+  /// Whoever asks for real shadows keeps them, even on a slow phone.
+  final bool _mayLighten;
   final Scene _scene = Scene();
   final SceneCamera camera = SceneCamera();
   late final ArenaModel _arena;
@@ -177,13 +211,12 @@ class MatchScene {
     _rightShade,
     _shuttleShade,
   ];
-  bool _isLight = false;
+  bool _hasStruggled = false;
   final UnlitMaterial _markerPaint = UnlitMaterial();
   double _time = 0;
 
   /// Swaps the real shadows for soft patches on the floor.
   void _lighten() {
-    _isLight = true;
     _scene.directionalLight?.castsShadow = false;
     for (final shade in _shades) {
       shade.node.visible = true;
@@ -191,9 +224,12 @@ class MatchScene {
   }
 
   void _lightenWhenSlow() {
-    if (_isLight || _scene.adaptiveRenderScale >= _strugglingScale) return;
-    Graphics3D.rememberSlow();
-    _lighten();
+    if (!_mayLighten || _hasStruggled) return;
+    final smallest = math.max(_strugglingScale, _profile.lowestScale + 0.01);
+    if (_scene.adaptiveRenderScale >= smallest) return;
+    _hasStruggled = true;
+    Graphics3D.rememberStruggle(_profile);
+    if (_profile.hasRealShadows) _lighten();
   }
 
   Node _buildMarker() {
@@ -282,9 +318,13 @@ class MatchScene {
       camera.camera,
       canvas,
       viewport: Offset.zero & size,
-      pixelRatio: math.min(pixelRatio, _maxPixelRatio),
+      pixelRatio: math.min(pixelRatio, _profile.pixelRatio),
     );
   }
 
-  void dispose() => _scene.dispose();
+  /// Also gives back the pictures that the 3D engine keeps for the next frame.
+  void dispose() {
+    _scene.dispose();
+    releaseTransientRenderTargets();
+  }
 }

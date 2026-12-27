@@ -11,7 +11,6 @@ enum Sfx {
   superSmash('super'),
   swing('swing', takes: 3),
   step('step', takes: 4),
-  squeak('squeak', takes: 3, players: 1),
   net('net'),
   perfect('perfect'),
   point('point'),

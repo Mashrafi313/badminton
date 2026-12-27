@@ -7,8 +7,8 @@ import '../../../app/palette.dart';
 import '../../../app/scaling.dart';
 import '../domain/court.dart';
 import '../domain/match_engine.dart';
+import '../domain/match_setup.dart';
 import '../game/badminton_game.dart';
-import '../match_setup.dart';
 import 'match_controls.dart';
 
 /// Score, power gauges and announcements above the court.

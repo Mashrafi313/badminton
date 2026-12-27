@@ -6,7 +6,8 @@ import 'package:flutter_screenutil/flutter_screenutil.dart';
 import '../../app/app_scope.dart';
 import '../../app/palette.dart';
 import '../../app/widgets.dart';
-import '../shop/arena_picker.dart';
+import '../arenas/arena_dialog.dart';
+import '../arenas/arena_thumbnail.dart';
 import 'pro_tour.dart';
 import 'tournament.dart';
 
@@ -22,6 +23,21 @@ class ProTourScreen extends StatefulWidget {
 
 class _ProTourScreenState extends State<ProTourScreen> {
   int _matchPoints = 7;
+
+  Future<void> _enter(ProEvent event, WorldRanking ranking) async {
+    final arena = await askForArena(context, usual: event.arena);
+    if (arena == null || !mounted) return;
+    widget.onEnter(
+      Tournament.forEvent(
+        event,
+        field: ranking.fieldFor(event),
+        me: ranking.me,
+        matchPoints: _matchPoints,
+        random: Random(),
+        arena: arena,
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -56,15 +72,7 @@ class _ProTourScreenState extends State<ProTourScreen> {
                         proEvents[i],
                         earned: progress.rankingPoints(proEvents[i].id),
                         onEnter: ranking.canEnter(proEvents[i])
-                            ? () => widget.onEnter(
-                                Tournament.forEvent(
-                                  proEvents[i],
-                                  field: ranking.fieldFor(proEvents[i]),
-                                  me: ranking.me,
-                                  matchPoints: _matchPoints,
-                                  random: Random(),
-                                ),
-                              )
+                            ? () => _enter(proEvents[i], ranking)
                             : null,
                       ),
                     ),
@@ -112,7 +120,7 @@ class _EventTile extends StatelessWidget {
                 style: TextStyle(fontSize: 16.sp, fontWeight: FontWeight.w900),
               ),
               Text(
-                '${event.tier.label} · ${event.arena.label}',
+                '${event.tier.label} · Usually ${event.arena.label}',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(fontSize: 12.sp, color: Palette.muted),

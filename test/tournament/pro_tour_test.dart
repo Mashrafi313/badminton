@@ -2,7 +2,7 @@ import 'dart:math';
 
 import 'package:badminton/core/catalog.dart';
 import 'package:badminton/core/progress.dart';
-import 'package:badminton/features/match/ui/setups.dart';
+import 'package:badminton/features/match/domain/difficulty.dart';
 import 'package:badminton/features/tournament/pro_tour.dart';
 import 'package:badminton/features/tournament/tournament.dart';
 import 'package:badminton/features/tournament/tournament_record.dart';

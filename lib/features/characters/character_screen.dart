@@ -5,8 +5,8 @@ import '../../app/app_scope.dart';
 import '../../app/palette.dart';
 import '../../app/widgets.dart';
 import '../../core/character.dart';
-import '../home/athlete_preview.dart';
 import 'character_editor_screen.dart';
+import 'widgets/athlete_preview.dart';
 
 /// Opens the character grid and returns the one tapped, or null.
 Future<Character?> pickCharacter(
@@ -136,7 +136,11 @@ class _CharacterCard extends StatelessWidget {
           child: Column(
             children: [
               Expanded(
-                child: AthletePreview(look: character.look, animated: false),
+                child: AthletePreview(
+                  isSmall: true,
+                  look: character.look,
+                  animated: false,
+                ),
               ),
               SizedBox(height: 4.h),
               Text(

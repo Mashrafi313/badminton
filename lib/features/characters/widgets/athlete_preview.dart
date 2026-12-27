@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 
-import '../../app/app_scope.dart';
-import '../../core/character.dart';
-import '../match/game/athlete_painter.dart';
-import '../match/game/athlete_pose.dart';
-import '../match/scene/match_scene.dart';
-import '../match/scene/portrait_scene.dart';
+import '../../../app/app_scope.dart';
+import '../../../core/character.dart';
+import '../../../core/graphics_quality.dart';
+import '../../match/game/athlete_painter.dart';
+import '../../match/game/athlete_pose.dart';
+import '../../match/scene/match_scene.dart';
+import '../../match/scene/portrait_scene.dart';
 
 /// A gently breathing character for menus and the shop.
 class AthletePreview extends StatefulWidget {
@@ -13,12 +15,16 @@ class AthletePreview extends StatefulWidget {
     required this.look,
     this.facingLeft = false,
     this.animated = true,
+    this.isSmall = false,
     super.key,
   });
 
   final AthleteLook look;
   final bool facingLeft;
   final bool animated;
+
+  /// One of many on a card, where fine details can't be seen.
+  final bool isSmall;
 
   @override
   State<AthletePreview> createState() => _AthletePreviewState();
@@ -34,6 +40,10 @@ class _AthletePreviewState extends State<AthletePreview>
   );
   PortraitScene? _portrait;
 
+  /// The frame in which a small preview last got its portrait.
+  static Duration? _lastPortraitFrame;
+  GraphicsQuality? _quality;
+
   @override
   void initState() {
     super.initState();
@@ -46,6 +56,33 @@ class _AthletePreviewState extends State<AthletePreview>
     if (old.look != widget.look || old.facingLeft != widget.facingLeft) {
       _forgetPortrait();
     }
+  }
+
+  /// Null while a small preview waits for its turn. A screen full of them would
+  /// freeze for a moment if all were made in the same frame.
+  PortraitScene? _portraitWhenReady(GraphicsQuality quality) {
+    if (_portrait == null && widget.isSmall && !_takeTurn()) return null;
+    return _portrait ??= PortraitScene(
+      widget.look,
+      facingLeft: widget.facingLeft,
+      quality: quality,
+      isSmall: widget.isSmall,
+    );
+  }
+
+  bool _takeTurn() {
+    final scheduler = SchedulerBinding.instance;
+    final frame = scheduler.currentFrameTimeStamp;
+    if (_lastPortraitFrame != frame) {
+      _lastPortraitFrame = frame;
+      return true;
+    }
+    scheduler
+      ..addPostFrameCallback((_) {
+        if (mounted) setState(() {});
+      })
+      ..scheduleFrame();
+    return false;
   }
 
   void _forgetPortrait() {
@@ -62,23 +99,31 @@ class _AthletePreviewState extends State<AthletePreview>
 
   @override
   Widget build(BuildContext context) {
-    final wants3D = AppScope.progressOf(context).is3D;
+    final progress = AppScope.progressOf(context);
+    final wants3D = progress.is3D;
+    if (_quality != progress.graphics) _forgetPortrait();
+    _quality = progress.graphics;
     return RepaintBoundary(
       child: ValueListenableBuilder(
         valueListenable: Graphics3D.isReady,
-        builder: (context, isReady, _) => CustomPaint(
-          size: Size.infinite,
-          painter: wants3D && isReady
-              ? _PortraitPainter(
-                  _portrait ??= PortraitScene(
-                    widget.look,
-                    facingLeft: widget.facingLeft,
-                  ),
-                  _breath,
-                  MediaQuery.devicePixelRatioOf(context),
-                )
-              : _FlatPainter(widget.look, _breath, widget.facingLeft),
-        ),
+        builder: (context, isReady, _) {
+          if (!wants3D || !isReady) {
+            return CustomPaint(
+              size: Size.infinite,
+              painter: _FlatPainter(widget.look, _breath, widget.facingLeft),
+            );
+          }
+          final portrait = _portraitWhenReady(progress.graphics);
+          if (portrait == null) return const SizedBox.expand();
+          return CustomPaint(
+            size: Size.infinite,
+            painter: _PortraitPainter(
+              portrait,
+              _breath,
+              MediaQuery.devicePixelRatioOf(context),
+            ),
+          );
+        },
       ),
     );
   }

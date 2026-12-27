@@ -39,14 +39,9 @@ class AthleteAnimator {
   double _splitAge = double.infinity;
   double _landAge = double.infinity;
   double _lunge = 0;
-  double _lastSpeed = 0;
-  double _sinceSqueak = 0;
 
   /// True for the one update in which a foot came down.
   bool hasStepped = false;
-
-  /// True for the one update in which a shoe slipped in a sudden stop.
-  bool hasSqueaked = false;
 
   Athlete get _me => _engine.athlete(side);
 
@@ -99,15 +94,6 @@ class AthleteAnimator {
   }
 
   void _listenToFeet(Athlete me, double dt) {
-    final braking = (_lastSpeed - me.vx) * _lastSpeed.sign / math.max(dt, 1e-3);
-    _sinceSqueak += dt;
-    hasSqueaked =
-        !me.airborne &&
-        _lastSpeed.abs() > 2.5 &&
-        braking > 25 &&
-        _sinceSqueak > 0.9;
-    if (hasSqueaked) _sinceSqueak = 0;
-    _lastSpeed = me.vx;
     hasStepped = _landAge == 0;
   }
 

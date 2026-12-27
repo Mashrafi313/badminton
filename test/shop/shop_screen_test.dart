@@ -4,11 +4,12 @@ import 'package:badminton/app/scaling.dart';
 import 'package:badminton/app/widgets.dart';
 import 'package:badminton/core/catalog.dart';
 import 'package:badminton/core/game_audio.dart';
+import 'package:badminton/core/graphics_quality.dart';
 import 'package:badminton/core/progress.dart';
 import 'package:badminton/features/home/match_options_screen.dart';
 import 'package:badminton/features/home/settings_dialog.dart';
+import 'package:badminton/features/match/application/match_setups.dart';
 import 'package:badminton/features/match/ui/match_screen.dart';
-import 'package:badminton/features/match/ui/setups.dart';
 import 'package:badminton/features/shop/shop_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
@@ -98,16 +99,16 @@ void main() {
         tester,
         size,
         (_) => const MatchOptionsScreen(),
-        coins: 320,
+        coins: 520,
       );
-      final locked = find.textContaining('Tea garden');
+      final locked = find.textContaining('Pine forest');
       await tester.ensureVisible(locked);
       await _settle(tester);
       await tester.tap(locked);
       await _settle(tester);
       await tester.tap(find.text('Unlock'));
       await _settle(tester);
-      expect(progress.ownsArena(Arena.teaGarden), isTrue);
+      expect(progress.ownsArena(Arena.forest), isTrue);
       expect(progress.coins, 20);
       final dear = find.textContaining('Snowy peaks');
       await tester.ensureVisible(dear);
@@ -125,15 +126,29 @@ void main() {
         tester,
         size,
         (_) => const ShopScreen(),
-        coins: 300,
+        coins: 500,
       );
       await tester.tap(find.text('Arenas'));
       await _settle(tester);
-      expect(find.text('Sports hall'), findsNothing);
-      await tester.tap(find.widgetWithText(PillButton, '300'));
+      expect(find.text('Village gully'), findsNothing);
+      expect(find.text('Tea garden'), findsNothing);
+      await tester.tap(find.widgetWithText(PillButton, '500'));
       await _settle(tester);
-      expect(progress.ownsArena(Arena.teaGarden), isTrue);
+      expect(progress.ownsArena(Arena.forest), isTrue);
       expect(find.text('Unlocked'), findsOneWidget);
+    });
+
+    testWidgets('the graphics quality is picked in the settings at $size', (
+      tester,
+    ) async {
+      final progress = await _open(tester, size, (_) => const SettingsDialog());
+      expect(progress.graphics, GraphicsQuality.auto);
+      final low = find.text('Low');
+      await tester.ensureVisible(low);
+      await tester.tap(low);
+      await _settle(tester);
+      expect(progress.graphics, GraphicsQuality.low);
+      expect(find.textContaining('Fastest'), findsOneWidget);
     });
 
     testWidgets('a shuttle colour is picked in the settings at $size', (

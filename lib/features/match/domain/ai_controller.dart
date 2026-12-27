@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import '../../../core/athlete_stats.dart';
 import 'athlete.dart';
 import 'court.dart';
 import 'shuttle.dart';

@@ -7,16 +7,16 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../../../core/catalog.dart';
+import '../../../core/athlete_stats.dart';
 import '../../../core/commentary.dart';
 import '../../../core/game_audio.dart';
+import '../../../core/graphics_quality.dart';
 import '../../bluetooth/peer_match.dart';
-import '../domain/athlete.dart';
 import '../domain/ai_controller.dart';
 import '../domain/court.dart';
 import '../domain/match_engine.dart';
 import '../domain/match_event.dart';
-import '../match_setup.dart';
+import '../domain/match_setup.dart';
 import '../scene/match_scene.dart';
 import 'court_view.dart';
 import 'effects.dart';
@@ -54,6 +54,7 @@ class BadmintonGame extends FlameGame {
     AthleteStats rightStats = const AthleteStats(),
     this.peer,
     this.is3D = true,
+    this.graphics = GraphicsQuality.auto,
     this.gamesWon = const (0, 0),
   }) : engine = MatchEngine(
          mode: setup.mode,
@@ -88,6 +89,7 @@ class BadmintonGame extends FlameGame {
 
   /// Whether to show the match in 3D when the phone can.
   final bool is3D;
+  final GraphicsQuality graphics;
   late final ValueNotifier<HudData> hud;
   final Commentator _commentator;
 
@@ -103,6 +105,11 @@ class BadmintonGame extends FlameGame {
     engine,
     color: shuttleColor,
   );
+  late final ArenaComponent _arena = ArenaComponent(
+    () => _view,
+    setup.arena,
+    pixelRatio: Graphics3D.profileFor(graphics).pixelRatio,
+  );
   final MatchCamera _camera = MatchCamera();
   final Replay _replay = Replay();
   late final Map<Side, PlayerComponent> _players = {
@@ -112,7 +119,6 @@ class BadmintonGame extends FlameGame {
         engine,
         side,
         side == Side.left ? setup.leftLook : setup.rightLook,
-        isFloorShiny: _isIndoors || setup.arena == Arena.city,
         onSound: (sound, volume) => audio.play(sound, volume: volume),
       ),
   };
@@ -149,7 +155,7 @@ class BadmintonGame extends FlameGame {
   Future<void> onLoad() async {
     CourtView view() => _view;
     _flat.addAll([
-      ArenaComponent(view, setup.arena),
+      _arena,
       LandingMarker(view, engine, {
         Side.left,
         if (setup.isTwoPlayer) Side.right,
@@ -212,10 +218,13 @@ class BadmintonGame extends FlameGame {
       left: setup.leftLook,
       right: setup.rightLook,
       shuttleColor: shuttleColor,
+      quality: graphics,
     );
     if (_isGone) return scene?.dispose();
     _scene = scene;
-    _flat.isHidden = scene != null;
+    if (scene == null) return;
+    _flat.isHidden = true;
+    _arena.forget();
     _show3D(0);
   }
 
@@ -259,8 +268,6 @@ class BadmintonGame extends FlameGame {
     }
   }
 
-  bool get _isIndoors => setup.arena == Arena.hall;
-
   /// The crowd gets louder the longer a rally lasts.
   void _murmur(double dt) {
     final target = engine.phase == MatchPhase.rally
@@ -270,9 +277,8 @@ class BadmintonGame extends FlameGame {
     _sinceCrowd += dt;
     if (_sinceCrowd < 0.25) return;
     _sinceCrowd = 0;
-    // Outdoor courts have fewer people around them.
-    final size = _isIndoors ? 1.0 : 0.45;
-    audio.setCrowd(((0.3 + 0.6 * _excitement) * size * 20).round() / 20);
+    // Only a few people watch.
+    audio.setCrowd(((0.05 + 0.2 * _excitement) * 20).round() / 20);
   }
 
   void _record(double dt) {

@@ -120,7 +120,8 @@ class NetCloth {
 
 /// Draws the cloth as threads, with its tape and posts.
 class NetModel {
-  NetModel(Material solidMaterial) {
+  NetModel(Material solidMaterial, {bool isThick = false})
+    : _thickness = isThick ? 0.0065 : 0.0035 {
     const wide = NetCloth.halfWidth;
     const top = Court.netHeight;
     final frame = Solid();
@@ -172,12 +173,13 @@ class NetModel {
 
   static const int _acrossPerCell = 3;
   static const int _downPerCell = 2;
-  static const double _thickness = 0.0035;
   static const int _uprights = (NetCloth.columns - 1) * _acrossPerCell + 1;
   static const int _levels = (NetCloth.rows - 1) * _downPerCell + 1;
   static const int _pieces =
       _uprights * (NetCloth.rows - 1) + _levels * (NetCloth.columns - 1);
 
+  /// Half the width of a thread.
+  final double _thickness;
   final Node node = Node(name: 'net');
   final NetCloth cloth = NetCloth();
   final Float32List _positions = Float32List(_pieces * 4 * 3);

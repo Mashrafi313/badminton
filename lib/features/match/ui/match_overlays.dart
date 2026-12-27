@@ -7,7 +7,7 @@ import '../../../app/widgets.dart';
 import '../../bluetooth/peer_match.dart';
 import '../../shop/racket_care.dart';
 import '../domain/match_engine.dart';
-import '../match_setup.dart';
+import '../domain/match_setup.dart';
 
 class _Panel extends StatelessWidget {
   const _Panel({required this.children, this.width = 440});

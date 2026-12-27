@@ -3,9 +3,10 @@ import 'dart:math' as math;
 import 'package:flutter/widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import '../features/match/domain/athlete.dart';
+import 'athlete_stats.dart';
 import 'catalog.dart';
 import 'character.dart';
+import 'graphics_quality.dart';
 
 /// Everything the game remembers, saved as soon as it changes.
 class Progress extends ChangeNotifier {
@@ -238,6 +239,25 @@ class Progress extends ChangeNotifier {
     _prefs.setInt('crashes3D', 0);
     _setBool('is3D', on);
   }
+
+  GraphicsQuality get graphics =>
+      GraphicsQuality.values.asNameMap()[_prefs.getString('graphics')] ??
+      GraphicsQuality.auto;
+
+  /// Also forgets the [graphicsLimit], so that choosing Auto starts afresh.
+  void setGraphics(GraphicsQuality quality) {
+    _prefs
+      ..setString('graphics', quality.name)
+      ..remove('graphicsLimit');
+    notifyListeners();
+  }
+
+  /// The most that Auto may draw, after a match that was not smooth.
+  GraphicsProfile? get graphicsLimit =>
+      GraphicsProfile.values.asNameMap()[_prefs.getString('graphicsLimit')];
+
+  void limitGraphics(GraphicsProfile most) =>
+      _prefs.setString('graphicsLimit', most.name);
 
   /// Counts as a crash until [finish3DStart] says that it went well.
   Future<void> begin3DStart() => _prefs.setInt('crashes3D', _crashes3D + 1);

@@ -1,7 +1,7 @@
 import 'package:badminton/core/catalog.dart';
 import 'package:badminton/core/character.dart';
 import 'package:badminton/core/progress.dart';
-import 'package:badminton/features/match/ui/setups.dart';
+import 'package:badminton/features/match/application/match_setups.dart';
 import 'package:flutter/painting.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';

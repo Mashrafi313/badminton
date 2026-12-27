@@ -3,7 +3,7 @@ import 'dart:math';
 
 import '../../core/catalog.dart';
 import '../../core/character.dart';
-import '../match/ui/setups.dart';
+import '../match/domain/difficulty.dart';
 import 'extra_players.dart';
 import 'pro_tour.dart';
 
@@ -80,7 +80,7 @@ class Tournament {
     required int matchPoints,
     required int pointsPerWin,
     required Random random,
-    Arena arena = Arena.hall,
+    Arena arena = Arena.village,
   }) {
     assert(sizes.contains(size) && entrants.length <= size);
     final names = {for (final e in entrants) e.character.name};
@@ -101,13 +101,15 @@ class Tournament {
     );
   }
 
-  /// Enters [me] into a professional event. [field] is best first.
+  /// Enters [me] into a professional event. [field] is best first. It is held
+  /// at its usual place unless another [arena] is chosen.
   factory Tournament.forEvent(
     ProEvent event, {
     required List<Character> field,
     required Character me,
     required int matchPoints,
     required Random random,
+    Arena? arena,
   }) {
     assert(field.length == event.size);
     // Where the seeds go, so that the best can only meet late.
@@ -136,7 +138,7 @@ class Tournament {
       fixtures: event.isFinals
           ? _groupFixtures(event.size ~/ groupSize)
           : [for (var i = 0; i < event.size; i += 2) Fixture(i, i + 1)],
-      arena: event.arena,
+      arena: arena ?? event.arena,
       event: event,
     );
   }
@@ -387,8 +389,8 @@ class Tournament {
       if (json['format'] != _format) return null;
       final event = json['event'] as String?;
       return Tournament._(
-        // Not there when saved by an older version.
-        arena: Arena.values.asNameMap()[json['arena']] ?? Arena.hall,
+        // Older versions saved none, or one that is gone now.
+        arena: Arena.values.asNameMap()[json['arena']] ?? Arena.village,
         event: event == null
             ? null
             : proEvents.firstWhere((e) => e.id == event),

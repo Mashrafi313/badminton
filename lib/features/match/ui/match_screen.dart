@@ -2,26 +2,26 @@ import 'dart:math' as math;
 
 import 'package:flame/game.dart' hide Route;
 import 'package:flutter/material.dart';
-import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_screenutil/flutter_screenutil.dart';
 
 import '../../../app/app_scope.dart';
 import '../../../app/scaling.dart';
+import '../../../core/athlete_stats.dart';
 import '../../../core/catalog.dart';
 import '../../../core/game_audio.dart';
 import '../../../core/progress.dart';
 import '../../bluetooth/peer_match.dart';
 import '../../bluetooth/talk_button.dart';
-import '../domain/athlete.dart';
+import '../application/match_setups.dart';
 import '../domain/court.dart';
 import '../domain/match_engine.dart';
+import '../domain/match_setup.dart';
 import '../game/badminton_game.dart';
-import '../match_setup.dart';
 import 'match_controls.dart';
 import 'match_hud.dart';
 import 'match_keyboard.dart';
 import 'match_overlays.dart';
-import 'setups.dart';
 
 enum _Overlay { none, tutorial, worn, paused, interval, result, lost }
 
@@ -114,6 +114,7 @@ class _MatchScreenState extends State<MatchScreen> {
       commentaryOn: () => _progress.commentary,
       peer: _peer,
       is3D: _progress.is3D,
+      graphics: _progress.graphics,
       gamesWon: _gamesWon,
       shuttleColor: _progress.shuttleColor,
       leftStats: _usesShopItems

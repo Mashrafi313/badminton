@@ -12,7 +12,7 @@ import '../game/court_view.dart';
 /// the play is low, and leans towards the action.
 class SceneCamera {
   static const double _lens = 26 * math.pi / 180;
-  static const double _height = 10.5 * math.pi / 180;
+  static const double _height = 8.5 * math.pi / 180;
   static const double _turn = -10 * math.pi / 180;
 
   /// The part of the screen between the scoreboard and the floor line.

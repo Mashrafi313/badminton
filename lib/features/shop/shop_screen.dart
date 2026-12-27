@@ -5,9 +5,9 @@ import '../../app/app_scope.dart';
 import '../../app/palette.dart';
 import '../../app/widgets.dart';
 import '../../core/catalog.dart';
-import '../home/athlete_preview.dart';
+import '../arenas/arena_thumbnail.dart';
+import '../characters/widgets/athlete_preview.dart';
 import '../match/game/athlete_painter.dart';
-import 'arena_picker.dart';
 import 'racket_care.dart';
 
 enum ShopSection {

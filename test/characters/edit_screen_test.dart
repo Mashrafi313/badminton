@@ -1,6 +1,6 @@
 import 'package:badminton/app/app_scope.dart';
-import 'package:badminton/app/scaling.dart';
 import 'package:badminton/app/palette.dart';
+import 'package:badminton/app/scaling.dart';
 import 'package:badminton/core/catalog.dart';
 import 'package:badminton/core/game_audio.dart';
 import 'package:badminton/core/progress.dart';

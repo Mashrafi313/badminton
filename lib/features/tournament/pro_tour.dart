@@ -1,7 +1,7 @@
 import '../../core/catalog.dart';
 import '../../core/character.dart';
 import '../../core/progress.dart';
-import '../match/ui/setups.dart';
+import '../match/domain/difficulty.dart';
 import 'extra_players.dart';
 
 /// How big an event is. The world ranking points are those of the real tour.
@@ -39,7 +39,7 @@ class ProEvent {
   final String name;
   final Tier tier;
 
-  /// Where every match of the event is played.
+  /// Where the event is usually played. The player may choose another.
   final Arena arena;
 
   /// Decides which trophy it gives.
@@ -99,7 +99,7 @@ const proEvents = [
     id: 'korea',
     name: 'Korea Open',
     tier: Tier.super500,
-    arena: Arena.hall,
+    arena: Arena.teaGarden,
     level: Difficulty.medium,
     skill: 0.46,
     prize: 600,
@@ -120,7 +120,7 @@ const proEvents = [
     id: 'denmark',
     name: 'Denmark Open',
     tier: Tier.super750,
-    arena: Arena.city,
+    arena: Arena.village,
     level: Difficulty.hard,
     skill: 0.64,
     prize: 800,
@@ -130,7 +130,7 @@ const proEvents = [
     id: 'indonesia',
     name: 'Indonesia Open',
     tier: Tier.super1000,
-    arena: Arena.beach,
+    arena: Arena.teaGarden,
     level: Difficulty.pro,
     skill: 0.74,
     prize: 1200,
@@ -150,7 +150,7 @@ const proEvents = [
     id: 'finals',
     name: 'World Tour Finals',
     tier: Tier.finals,
-    arena: Arena.hall,
+    arena: Arena.village,
     level: Difficulty.pro,
     skill: 0.85,
     prize: 1500,

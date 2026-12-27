@@ -40,12 +40,6 @@ void paintArena(
     ..translate(-margin.left, -margin.top);
 
   switch (arena) {
-    case Arena.hall:
-      _hall(canvas, view, backdrop, random);
-    case Arena.beach:
-      _beach(canvas, view, backdrop, random);
-    case Arena.city:
-      _city(canvas, view, backdrop, random);
     case Arena.village:
       _village(canvas, view, backdrop, random);
     case Arena.teaGarden:
@@ -60,10 +54,7 @@ void paintArena(
   canvas.restore();
 
   final (floorTop, floorBottom, court, courtEdge) = switch (arena) {
-    Arena.hall => (0xFFB9794A, 0xFF8A5430, 0xFF1F9E73, 0xFF167A5A),
-    Arena.beach => (0xFFF6D69A, 0xFFDDAE6B, 0xFFEFC27E, 0xFFE3B06A),
-    Arena.city => (0xFF2A2F55, 0xFF171A36, 0xFF3A56C5, 0xFF2B3F9A),
-    Arena.village => (0xFFC99B63, 0xFFA06F3E, 0xFFB37F4A, 0xFFBE8D56),
+    Arena.village => (0xFF8DB255, 0xFF5F8A3A, 0xFFB37F4A, 0xFFBE8D56),
     Arena.teaGarden => (0xFF7FAF4F, 0xFF55803A, 0xFFB97F4A, 0xFFA9713F),
     Arena.forest => (0xFF67833F, 0xFF43592C, 0xFF8F7049, 0xFF7C6240),
     Arena.waterfall => (0xFF6B9F55, 0xFF477640, 0xFF4F8F97, 0xFF6F8088),
@@ -79,31 +70,49 @@ void paintArena(
     floor,
     _gradient(floor, [Color(floorTop), Color(floorBottom)]),
   );
-  if (arena == Arena.hall) _planks(canvas, view, floor);
+  if (arena != Arena.snow) _meadow(canvas, view, floor, random);
   _court(canvas, view, Color(court), Color(courtEdge));
   _light(canvas, view, floor, arena);
 }
 
-/// Seams between the boards of a sports hall floor.
-void _planks(Canvas canvas, CourtView view, Rect floor) {
-  final seam = Paint()
-    ..color = const Color(0x24401F0C)
-    ..strokeWidth = math.max(1, view.scale * 0.014);
-  var gap = view.scale * 0.1;
-  for (var y = floor.top + gap; y < floor.bottom; y += gap) {
-    canvas.drawLine(Offset(floor.left, y), Offset(floor.right, y), seam);
-    gap *= 1.12;
+/// Grass and flowers on the ground around the court.
+void _meadow(Canvas canvas, CourtView view, Rect floor, math.Random random) {
+  final s = view.scale;
+  const greens = [Color(0xFF5E9A3C), Color(0xFF7DB548), Color(0xFF47832F)];
+  const petals = [Color(0xFFFFFFFF), Color(0xFFFFD84D), Color(0xFFF58BB5)];
+  final top = floor.top + s * 0.05;
+  for (var i = 0; i < 420; i++) {
+    final depth = random.nextDouble();
+    final at = Offset(
+      floor.left + random.nextDouble() * floor.width,
+      top + depth * (floor.height - s * 0.05),
+    );
+    final tall = s * (0.1 + depth * 0.12);
+    final blade = Paint()..color = greens[random.nextInt(greens.length)];
+    for (final lean in const [-0.5, 0.05, 0.55]) {
+      canvas.drawPath(
+        Path()
+          ..moveTo(at.dx - tall * 0.12, at.dy)
+          ..lineTo(at.dx + lean * tall, at.dy - tall)
+          ..lineTo(at.dx + tall * 0.12, at.dy)
+          ..close(),
+        blade,
+      );
+    }
+    if (i % 6 != 0) continue;
+    canvas.drawCircle(
+      at.translate(tall * 0.3, -tall),
+      s * 0.03,
+      Paint()..color = petals[random.nextInt(petals.length)],
+    );
   }
 }
 
 /// A pool of light over the court that fades towards the edges, and the glow
-/// of the background on a polished floor.
+/// of the background on the ground.
 void _light(Canvas canvas, CourtView view, Rect floor, Arena arena) {
   final s = view.scale;
   final (glow, sheen, dark) = switch (arena) {
-    Arena.hall => (0x38FFFFFF, 0x4DBFE0FF, 0x66000000),
-    Arena.beach => (0x26FFE2A8, 0x33FFB56B, 0x33402010),
-    Arena.city => (0x3059C8FF, 0x4DFF4FB0, 0x73000010),
     Arena.village => (0x26FFF3C4, 0x1FFFFFFF, 0x33301800),
     Arena.teaGarden => (0x26FFF3C4, 0x1FFFFFFF, 0x33182800),
     Arena.forest => (0x30FFF0B0, 0x1FFFFFFF, 0x4D0A1A08),
@@ -165,157 +174,13 @@ void _court(Canvas canvas, CourtView view, Color fill, Color edge) {
   canvas.drawLine(view.floor(1.7, 0), view.floor(l, 0), line);
 }
 
-void _hall(Canvas canvas, CourtView view, Rect area, math.Random random) {
-  final s = view.scale;
-  canvas.drawRect(
-    area,
-    _gradient(area, const [Color(0xFF0E2744), Color(0xFF2A5B86)]),
-  );
-  // Light beams from the roof.
-  for (var i = 0; i < 5; i++) {
-    final x = area.width * (i + 0.5) / 5 - 20;
-    final beam = Path()
-      ..moveTo(x - s * 0.25, area.top)
-      ..lineTo(x + s * 0.25, area.top)
-      ..lineTo(x + s * 1.5, area.bottom)
-      ..lineTo(x - s * 1.5, area.bottom)
-      ..close();
-    canvas.drawPath(
-      beam,
-      _gradient(area, const [Color(0x40DFF3FF), Color(0x00DFF3FF)]),
-    );
-  }
-  // Rows of spectators.
-  const shirts = [
-    0xFFE4687A,
-    0xFF6FC3FF,
-    0xFFFFD166,
-    0xFF9BE3B4,
-    0xFFC5A3FF,
-    0xFFF1F1F1,
-  ];
-  const skins = [0xFFE8B088, 0xFFC98A5E, 0xFF8D5A3B, 0xFFF3C9A8];
-  const rows = 4;
-  for (var row = 0; row < rows; row++) {
-    final y = area.bottom - s * (2.0 - row * 0.42);
-    canvas.drawRect(
-      Rect.fromLTRB(area.left, y + s * 0.12, area.right, y + s * 0.6),
-      Paint()
-        ..color = Color.lerp(
-          const Color(0xFF17395A),
-          const Color(0xFF214E78),
-          row / rows,
-        )!,
-    );
-    for (
-      var x = area.left + (row.isEven ? 0 : s * 0.2);
-      x < area.right;
-      x += s * 0.4
-    ) {
-      if (random.nextDouble() < 0.12) continue;
-      final dim = 0.42 - row * 0.05;
-      Color shade(int c) => Color.lerp(Color(c), const Color(0xFF17395A), dim)!;
-      final cx = x + random.nextDouble() * s * 0.08;
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(
-          Rect.fromCenter(
-            center: Offset(cx, y + s * 0.18),
-            width: s * 0.3,
-            height: s * 0.32,
-          ),
-          Radius.circular(s * 0.1),
-        ),
-        Paint()..color = shade(shirts[random.nextInt(shirts.length)]),
-      );
-      canvas.drawCircle(
-        Offset(cx, y - s * 0.06),
-        s * 0.105,
-        Paint()..color = shade(skins[random.nextInt(skins.length)]),
-      );
-    }
-  }
-  // Barrier in front of the stands.
-  final barrier = Rect.fromLTRB(
-    area.left,
-    area.bottom - s * 0.42,
-    area.right,
-    area.bottom,
-  );
-  canvas.drawRect(
-    barrier,
-    _gradient(barrier, const [Color(0xFF14304D), Color(0xFF0C2136)]),
-  );
-  canvas.drawRect(
-    Rect.fromLTWH(barrier.left, barrier.top, barrier.width, s * 0.05),
-    Paint()..color = const Color(0xFFC8F03C),
-  );
-}
-
-void _beach(Canvas canvas, CourtView view, Rect area, math.Random random) {
-  final s = view.scale;
-  canvas.drawRect(
-    area,
-    _gradient(area, const [
-      Color(0xFF4A3F8C),
-      Color(0xFFE8688A),
-      Color(0xFFFFB56B),
-    ]),
-  );
-  final sea = Rect.fromLTRB(
-    area.left,
-    area.bottom - s * 0.95,
-    area.right,
-    area.bottom,
-  );
-  final sun = Offset(area.width * 0.64, sea.top);
-  canvas.drawCircle(sun, s * 1.5, Paint()..color = const Color(0x33FFF1B8));
-  canvas.drawCircle(sun, s * 0.95, Paint()..color = const Color(0xFFFFE9A3));
-  canvas.drawRect(
-    sea,
-    _gradient(sea, const [Color(0xFFD9738A), Color(0xFF3C6FA8)]),
-  );
-  for (var i = 0; i < 46; i++) {
-    final depth = random.nextDouble();
-    final width = s * (0.15 + depth * 0.6);
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(
-        Rect.fromLTWH(
-          random.nextDouble() * area.width - 20,
-          sea.top + depth * sea.height * 0.95,
-          width,
-          s * 0.03,
-        ),
-        Radius.circular(s),
-      ),
-      Paint()..color = const Color(0x66FFE9C4),
-    );
-  }
-  for (var i = 0; i < 5; i++) {
-    final x = area.width * (i + random.nextDouble() * 0.6) / 5;
-    final y = s * (0.5 + random.nextDouble() * 1.3);
-    final cloud = Paint()..color = const Color(0x40FFFFFF);
-    for (var j = 0; j < 4; j++) {
-      canvas.drawOval(
-        Rect.fromCenter(
-          center: Offset(x + j * s * 0.38, y + (j.isEven ? 0 : -s * 0.1)),
-          width: s * 0.8,
-          height: s * 0.28,
-        ),
-        cloud,
-      );
-    }
-  }
-  _palm(canvas, Offset(area.width * 0.06, area.bottom + s * 0.2), s * 1.1, 1);
-  _palm(canvas, Offset(area.width * 0.95, area.bottom + s * 0.2), s, -1);
-}
-
 void _palm(
   Canvas canvas,
   Offset base,
   double s,
   double lean, {
-  Color trunk = const Color(0xFF3A2347),
-  Color leaf = const Color(0xFF3A2347),
+  required Color trunk,
+  required Color leaf,
 }) {
   final top = base + Offset(lean * s * 0.7, -s * 3);
   canvas.drawPath(
@@ -340,69 +205,6 @@ void _palm(
         ..quadraticBezierTo(bend.dx, bend.dy + s * 0.32, top.dx, top.dy),
       Paint()..color = leaf,
     );
-  }
-}
-
-void _city(Canvas canvas, CourtView view, Rect area, math.Random random) {
-  final s = view.scale;
-  canvas.drawRect(
-    area,
-    _gradient(area, const [
-      Color(0xFF0A0B26),
-      Color(0xFF2B1F5C),
-      Color(0xFF6B2F7D),
-    ]),
-  );
-  for (var i = 0; i < 80; i++) {
-    canvas.drawCircle(
-      Offset(
-        random.nextDouble() * area.width,
-        random.nextDouble() * area.height * 0.6,
-      ),
-      0.6 + random.nextDouble(),
-      Paint()..color = const Color(0xB3FFFFFF),
-    );
-  }
-  final moon = Offset(area.width * 0.24, s * 0.95);
-  canvas.drawCircle(moon, s * 0.6, Paint()..color = const Color(0x26FFFFFF));
-  canvas.drawCircle(moon, s * 0.4, Paint()..color = const Color(0xFFF5EFD6));
-
-  for (var layer = 0; layer < 2; layer++) {
-    final color = Color([0xFF2C2360, 0xFF15133A][layer]);
-    var x = area.left;
-    while (x < area.right) {
-      final width = s * (0.7 + random.nextDouble() * 0.7);
-      final height = s * ((layer == 0 ? 1.7 : 0.9) + random.nextDouble() * 1.3);
-      final tower = Rect.fromLTWH(x, area.bottom - height, width, height);
-      canvas.drawRect(tower, Paint()..color = color);
-      final gap = s * 0.19;
-      for (var wy = tower.top + gap; wy < area.bottom - gap; wy += gap) {
-        for (var wx = x + gap * 0.6; wx < tower.right - gap * 0.6; wx += gap) {
-          if (random.nextDouble() > 0.36) continue;
-          canvas.drawRect(
-            Rect.fromLTWH(wx, wy, s * 0.075, s * 0.09),
-            Paint()
-              ..color = Color(
-                [0xCCFFD479, 0xAA7FE3FF, 0xAAFF8AD1][random.nextInt(3)],
-              ),
-          );
-        }
-      }
-      x += width + s * 0.06;
-    }
-  }
-  // Neon railing.
-  for (final (offset, color) in [(0.5, 0xFFFF4FB0), (0.3, 0xFF3FE0FF)]) {
-    final y = area.bottom - s * offset;
-    void line(double width, int alpha) => canvas.drawLine(
-      Offset(area.left, y),
-      Offset(area.right, y),
-      Paint()
-        ..color = Color(color).withAlpha(alpha)
-        ..strokeWidth = width,
-    );
-    line(s * 0.16, 50);
-    line(s * 0.05, 255);
   }
 }
 
